@@ -1,0 +1,80 @@
+# Builds an installable Android APK of the phone app.
+#
+# - Every push to main that touches the app: the APK is attached to the workflow
+#   run (Actions tab -> the run -> Artifacts).
+# - Pushing a tag like v1.0.0: the APK is also published as a GitHub Release.
+# - "Run workflow" on the Actions tab builds on demand.
+#
+# The APK is signed with the standard debug key, which is fine for installing
+# directly on phones (sideloading) but not for Google Play.
+name: Android build
+
+on:
+  push:
+    branches: [main, android-build]
+    tags: ['v*']
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write # needed to publish a release for tags
+
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install JavaScript dependencies
+        run: npm ci
+
+      # The android/ folder is generated from app.json and the config plugins,
+      # never committed.
+      - name: Generate the native Android project
+        run: npx expo prebuild --platform android --no-install
+
+      # arm64 only: every current Android phone, and half the build time.
+      - name: Build the release APK
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
+
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/FedTiny-${GITHUB_SHA::7}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FedTiny-android
+          path: ${{ runner.temp }}/FedTiny-*.apk
+          if-no-files-found: error
+
+      - name: Publish a release for version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$RUNNER_TEMP"/FedTiny-*.apk "$RUNNER_TEMP/FedTiny-$GITHUB_REF_NAME.apk"
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/FedTiny-$GITHUB_REF_NAME.apk" \
+            --title "FedTiny $GITHUB_REF_NAME" --generate-notes
