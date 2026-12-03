@@ -122,6 +122,19 @@ Background behaviour:
 Plain `http://` to a LAN address is enabled for bench use (Android cleartext,
 iOS local networking). Use HTTPS for a server on the internet.
 
+### Ready-made Android builds
+
+GitHub Actions builds an installable APK (`.github/workflows/android-build.yml`):
+
+- Every push to `main` that touches `mobile/` attaches an APK to the workflow run:
+  **Actions** tab, open the run, download **FedTiny-android** under Artifacts.
+- Pushing a tag such as `v1.0.0` also publishes the APK as a GitHub Release.
+- **Run workflow** on the Actions tab builds on demand.
+
+To install, copy the APK to the phone, open it, and allow installing from that
+source. The APK is arm64 only and signed with the standard debug key, so it is
+for installing directly on phones, not for Google Play.
+
 ### Checks that run without phones or boards
 
 ```bash

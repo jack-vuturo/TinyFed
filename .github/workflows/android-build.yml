@@ -11,7 +11,7 @@ name: Android build
 
 on:
   push:
-    branches: [main, android-build]
+    branches: [main]
     tags: ['v*']
     paths:
       - 'mobile/**'
