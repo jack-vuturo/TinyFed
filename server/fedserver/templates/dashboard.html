@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Federated rounds</title>
+<style>
+  :root {
+    --paper: #eef2f4; --sheet: #ffffff; --ink: #14263b; --soft: #5c6b7c;
+    --rule: #cfd8de; --trace: #0e8f8b; --amber: #b97f00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #0f1b29; --sheet: #172638; --ink: #e6edf2; --soft: #93a3b3;
+            --rule: #2a3c50; --trace: #3fc8c2; --amber: #f0b429; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+         font: 16px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 60rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
+  h1 { font-size: 1.1rem; font-weight: 600; margin: 0; color: var(--soft); }
+  h2 { font-size: 1rem; font-weight: 600; margin: 2.5rem 0 .5rem; }
+  .version { font-size: clamp(3rem, 12vw, 5.5rem); font-weight: 700; line-height: 1;
+             letter-spacing: -.03em; font-variant-numeric: tabular-nums; margin: .25rem 0; }
+  .round { color: var(--soft); max-width: 36rem; }
+  .slots { display: flex; gap: .4rem; margin: 1rem 0 0; }
+  .slot { width: 2.2rem; height: .6rem; border: 1.5px solid var(--trace); border-radius: .3rem; }
+  .slot.full { background: var(--trace); }
+  svg { width: 100%; height: auto; background: var(--sheet); border: 1px solid var(--rule);
+        border-radius: .5rem; }
+  .legend { display: flex; gap: 1.25rem; font-size: .875rem; color: var(--soft); margin-top: .4rem; }
+  .legend i { display: inline-block; width: 1rem; height: 2px; vertical-align: middle;
+              margin-right: .35rem; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: .45rem .75rem .45rem 0; border-bottom: 1px solid var(--rule);
+           white-space: nowrap; }
+  th { font-weight: 500; color: var(--soft); font-size: .875rem; }
+  .num { text-align: right; }
+  .empty { color: var(--soft); padding: 1rem 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Global model version</h1>
+  <div class="version" id="version">–</div>
+  <p class="round" id="round"></p>
+  <div class="slots" id="slots" aria-hidden="true"></div>
+
+  <h2>Accuracy on each phone's own data</h2>
+  <svg id="chart" viewBox="0 0 640 220" role="img"
+       aria-label="Mean accuracy before and after local training, by model version"></svg>
+  <div class="legend">
+    <span><i style="background:var(--amber)"></i>Global model as downloaded</span>
+    <span><i style="background:var(--trace)"></i>After local training</span>
+  </div>
+
+  <h2>Rounds</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Version</th><th>Built</th><th class="num">Phones</th>
+      <th class="num">Samples</th><th class="num">Accuracy before</th>
+      <th class="num">Accuracy after</th></tr></thead>
+    <tbody id="rounds"></tbody>
+  </table></div>
+
+  <h2>Phones</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Name</th><th>Platform</th><th>Last seen</th>
+      <th class="num">Updates sent</th><th>This round</th></tr></thead>
+    <tbody id="clients"></tbody>
+  </table></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const pct = (v) => v == null ? "–" : (v * 100).toFixed(1) + "%";
+const when = (t) => new Date(t * 1000).toLocaleString();
+
+function row(cells) {
+  const tr = document.createElement("tr");
+  for (const [text, numeric] of cells) {
+    const td = document.createElement("td");
+    td.textContent = text;
+    if (numeric) td.className = "num";
+    tr.appendChild(td);
+  }
+  return tr;
+}
+
+function fillTable(body, rows, emptyText, columns) {
+  body.replaceChildren(...rows);
+  if (!rows.length) {
+    const tr = document.createElement("tr"), td = document.createElement("td");
+    td.colSpan = columns; td.className = "empty"; td.textContent = emptyText;
+    tr.appendChild(td); body.appendChild(tr);
+  }
+}
+
+function drawChart(rounds) {
+  const svg = $("chart"), NS = "http://www.w3.org/2000/svg";
+  const el = (name, attrs) => {
+    const node = document.createElementNS(NS, name);
+    for (const k in attrs) node.setAttribute(k, attrs[k]);
+    return svg.appendChild(node);
+  };
+  svg.replaceChildren();
+  const L = 44, R = 624, T = 14, B = 190;
+  for (const v of [0, .5, 1]) {
+    const y = B - v * (B - T);
+    el("line", { x1: L, x2: R, y1: y, y2: y, stroke: "var(--rule)" });
+    el("text", { x: L - 8, y: y + 4, "text-anchor": "end", "font-size": 11,
+                 fill: "var(--soft)" }).textContent = v * 100 + "%";
+  }
+  const data = rounds.filter((r) => r.metrics.accuracy_after != null).reverse();
+  if (!data.length) {
+    el("text", { x: (L + R) / 2, y: (T + B) / 2, "text-anchor": "middle", "font-size": 13,
+                 fill: "var(--soft)" }).textContent = "Appears after the first round is averaged";
+    return;
+  }
+  const x = (i) => data.length === 1 ? (L + R) / 2 : L + 12 + i * (R - L - 24) / (data.length - 1);
+  const y = (v) => B - v * (B - T);
+  for (const [key, color] of [["accuracy_before", "var(--amber)"], ["accuracy_after", "var(--trace)"]]) {
+    el("polyline", { fill: "none", stroke: color, "stroke-width": 2,
+                     points: data.map((r, i) => x(i) + "," + y(r.metrics[key])).join(" ") });
+    data.forEach((r, i) => el("circle", { cx: x(i), cy: y(r.metrics[key]), r: 3, fill: color }));
+  }
+  const step = Math.ceil(data.length / 12);
+  data.forEach((r, i) => {
+    if (i % step === 0) el("text", { x: x(i), y: B + 18, "text-anchor": "middle", "font-size": 11,
+                                    fill: "var(--soft)" }).textContent = "v" + r.version;
+  });
+}
+
+async function refresh() {
+  let s;
+  try { s = await (await fetch("/api/status")).json(); }
+  catch { $("round").textContent = "Cannot reach the server. Retrying."; return; }
+  $("version").textContent = s.version;
+  const left = s.min_clients - s.pending_updates;
+  $("round").textContent = s.pending_updates + " of " + s.min_clients +
+    " phones have reported for the next version. " +
+    (left === 1 ? "One more update triggers averaging." : left + " more updates trigger averaging.");
+  $("slots").replaceChildren(...Array.from({ length: s.min_clients }, (_, i) => {
+    const d = document.createElement("div");
+    d.className = "slot" + (i < s.pending_updates ? " full" : "");
+    return d;
+  }));
+  drawChart(s.rounds);
+  fillTable($("rounds"), s.rounds.filter((r) => r.num_clients > 0).map((r) => row([
+    ["v" + r.version], [when(r.created_at)], [r.num_clients, 1], [r.num_samples, 1],
+    [pct(r.metrics.accuracy_before), 1], [pct(r.metrics.accuracy_after), 1]])),
+    "No rounds averaged yet. Train on at least " + s.min_clients + " phones.", 6);
+  fillTable($("clients"), s.clients.map((c) => row([
+    [c.name], [c.platform], [when(c.last_seen)], [c.updates, 1],
+    [c.pending ? "Reported" : "Waiting"]])),
+    "No phones registered. Open the app and enter this server's address.", 5);
+}
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>

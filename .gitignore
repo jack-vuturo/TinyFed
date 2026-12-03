@@ -1,0 +1,10 @@
+node_modules/
+.venv/
+__pycache__/
+.pytest_cache/
+*.sqlite3
+*.sqlite3-journal
+.expo/
+dist/
+mobile/android/
+mobile/ios/

@@ -1,0 +1,93 @@
+/// <reference types="node" />
+/**
+ * Simulates the whole feedback loop against a running server, using the exact
+ * training code the app ships:
+ *
+ *   impact -> board scores it with the current global model -> if it alerts, the
+ *   wearer answers "Did you fall?" -> the phone trains on its answered events ->
+ *   the server averages -> every board gets the new model.
+ *
+ * Quiet events are only labelled when the wearer notices a missed fall, so the
+ * model sees exactly the biased feedback a real deployment would.
+ *
+ *   npx tsx scripts/simulate.ts [serverUrl] [phones] [rounds]
+ */
+import { api } from '../src/lib/fed/api';
+import { Classifier, LabelledWindow, runRound } from '../src/lib/fed/round';
+import { tfReady } from '../src/lib/fed/tf';
+import { EventKind, makeRng, makeWearer, synthEventWindow } from '../src/lib/imu/synthetic';
+
+const [url = 'http://127.0.0.1:5000', phonesArg = '4', roundsArg = '8'] = process.argv.slice(2);
+const EVENTS_PER_ROUND = 12;
+const ANSWER_RATE = 0.9; // prompts the wearer actually answers
+const NOTICE_RATE = 0.5; // missed falls the wearer goes back and marks
+
+async function main() {
+  await tfReady();
+  const info = await api.modelInfo(url);
+  const { labels, input, detection } = info.spec;
+  const [NOT_FALL, FALL] = labels;
+  const make = (kind: EventKind, wearer: ReturnType<typeof makeWearer>, rng: () => number) =>
+    synthEventWindow(kind, input.window, input.sample_rate_hz, wearer, rng);
+  console.log(`server v${info.version}, ${info.num_params} params, averaging every ${info.min_clients} phones`);
+
+  const phones = await Promise.all(
+    Array.from({ length: Number(phonesArg) }, async (_, i) => {
+      const rng = makeRng(100 + i);
+      return {
+        rng,
+        wearer: makeWearer(rng),
+        fallRate: 0.1 + 0.07 * i, // some wearers fall more than others
+        token: (await api.register(url, `sim-phone-${i + 1}`, 'simulation', process.env.FED_ENROLL_KEY ?? '')).token,
+        labelled: [] as LabelledWindow[],
+      };
+    }),
+  );
+
+  // Wearers no phone has seen, to measure the global model.
+  const heldRng = makeRng(999);
+  const held = Array.from({ length: 200 }, (_, i) => {
+    const kind: EventKind = i % 2 ? 'fall' : 'bump';
+    return { kind, data: make(kind, makeWearer(heldRng), heldRng) };
+  });
+  const globalModel = async () => new Classifier(info.spec, (await api.weights(url)).weights);
+  const report = async (name: string) => {
+    const model = await globalModel();
+    const alerts = (kind: EventKind) =>
+      held.filter((e) => e.kind === kind && model.score(e.data) >= detection.alert_threshold).length;
+    console.log(`${name}: catches ${alerts('fall')}% of falls, alerts on ${alerts('bump')}% of harmless impacts`);
+    model.dispose();
+  };
+
+  await report('before any answers');
+  for (let round = 1; round <= Number(roundsArg); round++) {
+    const board = await globalModel(); // what every board is running this round
+    let asked = 0;
+    for (const phone of phones) {
+      for (let n = 0; n < EVENTS_PER_ROUND; n++) {
+        const kind: EventKind = phone.rng() < phone.fallRate ? 'fall' : 'bump';
+        const data = make(kind, phone.wearer, phone.rng);
+        const truth = kind === 'fall' ? FALL : NOT_FALL;
+        if (board.score(data) >= detection.alert_threshold) {
+          asked++;
+          if (phone.rng() < ANSWER_RATE) phone.labelled.push({ label: truth, data });
+        } else if (kind === 'fall' && phone.rng() < NOTICE_RATE) {
+          phone.labelled.push({ label: FALL, data });
+        }
+      }
+    }
+    board.dispose();
+    let version = info.version;
+    for (const phone of phones) {
+      if (phone.labelled.length < info.spec.training.min_samples) continue;
+      version = (await runRound(url, phone.token, phone.labelled)).server.current_version;
+    }
+    const prompts = `${asked} prompts for ${phones.length * EVENTS_PER_ROUND} impacts`;
+    await report(`round ${round} (${prompts}) -> v${version}`);
+  }
+}
+
+main().catch((e) => {
+  console.error(e.message ?? e);
+  process.exit(1);
+});
