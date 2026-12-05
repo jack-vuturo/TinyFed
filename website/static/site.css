@@ -191,6 +191,8 @@ a:hover > .nudge.up { transform: translate(2px, -2px); }
 .scene { position: fixed; inset: 0; height: 100lvh; z-index: 0; pointer-events: none; }
 .scene canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 1.2s ease; }
 .scene-on .scene canvas { opacity: 1; }
+/* White closes in around the part the page is talking about; scene.js moves and fades it. */
+.scene::after { content: ""; position: absolute; inset: 0; opacity: var(--focus, 0); background: radial-gradient(circle at var(--focus-x, 50%) var(--focus-y, 50%), rgba(245, 246, 248, 0) 24vmin, rgba(245, 246, 248, .9) 64vmin); }
 .landing main, .landing .footer { position: relative; z-index: 1; }
 
 /* The bar starts clear and gathers into a glass capsule once the page moves. */

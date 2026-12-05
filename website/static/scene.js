@@ -331,17 +331,6 @@ async function start() {
     scene.add(box(2.4, 0.06, 1.6, pale, x, 0.03, z), box(1.8, 0.2, 1.8, pale, x, 0.1, z));
   }
 
-  // An outline on the board that lights up under the part the page is talking about.
-  const rings = [DEVICE, PHONE, SERVER].map((part) => {
-    const outer = roundedRect(part.w + 0.9, part.d + 0.9, 0.2);
-    outer.holes.push(roundedRect(part.w + 0.78, part.d + 0.78, 0.14));
-    const ring = new THREE.Mesh(new THREE.ShapeGeometry(outer), new THREE.MeshBasicMaterial({ color: 0x1f5ff0, transparent: true, opacity: 0 }));
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.set(part.x, 0.015, part.z);
-    scene.add(ring);
-    return ring;
-  });
-
   // ---- The device: a small module soldered flat to the board by its edge pads ----
   const device = new THREE.Group();
   device.position.set(DEVICE.x, 0, DEVICE.z);
@@ -474,6 +463,8 @@ async function start() {
   let width = 1;
   let height = 1;
   let keys = WIDE;
+  const focus = { part: 0, goal: 0, now: 0 };
+  const spotlight = new THREE.Vector3();
   let reach = 1; // how much further back the camera stands on a narrow window
 
   // Where the page is, as a number from 0 (first stop) to stops.length - 1.
@@ -503,13 +494,21 @@ async function start() {
     goal.p.set(mix(a.p[0], b.p[0], t), mix(a.p[1], b.p[1], t) + Math.sin(Math.PI * t) * 1.2, mix(a.p[2], b.p[2], t));
     goal.p.sub(goal.t).multiplyScalar(reach).add(goal.t);
     goal.o.set(mix(a.o[0], b.o[0], t), mix(a.o[1], b.o[1], t));
-    rings.forEach((ring, k) => { ring.material.opacity = 0.85 * clamp(1 - Math.abs(u - (k + 1)) * 1.6); });
+    // The part the page is talking about, and how fully the camera has arrived at it.
+    focus.part = Math.round(clamp(u, 1, 3)) - 1;
+    focus.goal = clamp(1 - Math.abs(u - (focus.part + 1)) * 1.6);
   };
   const draw = () => {
     camera.position.copy(view.p);
     camera.lookAt(view.t);
     camera.setViewOffset(width, height, view.o.x * width, view.o.y * height, width, height);
     renderer.render(scene, camera);
+    // A white vignette (.scene::after in site.css) closes in around the part in focus.
+    const part = [DEVICE, PHONE, SERVER][focus.part];
+    spotlight.set(part.x, 0.2, part.z).project(camera);
+    holder.style.setProperty('--focus-x', ((spotlight.x + 1) * 50).toFixed(2) + '%');
+    holder.style.setProperty('--focus-y', ((1 - spotlight.y) * 50).toFixed(2) + '%');
+    holder.style.setProperty('--focus', focus.now.toFixed(3));
   };
   const resize = () => {
     width = holder.clientWidth;
@@ -543,6 +542,7 @@ async function start() {
     view.p.lerp(goal.p, ease);
     view.t.lerp(goal.t, ease);
     view.o.lerp(goal.o, ease);
+    focus.now += (focus.goal - focus.now) * ease;
     flow(time);
     deviceLed.material.color.copy(amber).multiplyScalar(Math.sin(time * 5) > 0.6 ? 1 : 0.3);
     for (const { lamp, phase, colour } of lamps) {
