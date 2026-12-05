@@ -17,7 +17,6 @@
   <div class="topbar-inner">
     {% block menu_button %}{% endblock %}
     <a class="wordmark" href="/" aria-label="TinyFed home">
-      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#fff"/><path d="M8 16h16" stroke="#000" stroke-width="2.5"/><circle cx="8" cy="16" r="3.5"/><circle cx="16" cy="16" r="4.5" fill="#e11d2e"/><circle cx="24" cy="16" r="3.5"/></svg>
       <span>TinyFed</span>{% block wordmark_suffix %}{% endblock %}
     </a>
     <nav class="topnav" aria-label="Site">
@@ -59,5 +58,6 @@
   <p class="search-empty" id="search-empty">Type to search every page: try <em>pairing</em>, <em>409</em> or <em>uploadModel</em>.</p>
 </dialog>
 <script src="/assets/site.js" defer></script>
+{% block scripts %}{% endblock %}
 </body>
 </html>

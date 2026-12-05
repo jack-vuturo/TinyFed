@@ -8,7 +8,7 @@ The documentation site and landing page. Pages are Markdown files in
 | `content/*.md` | One file per docs page. The front matter holds the title and description. |
 | `nav.py` | The sidebar: which pages exist and in what order |
 | `templates/` | The page shells: landing page, docs page, 404 |
-| `static/` | The stylesheet, the script for search and the sidebar, the favicon |
+| `static/` | The stylesheet, the script for search and the sidebar, the landing page's 3D scene (`scene.js`), the favicon |
 | `snippets/` | The code shown on the landing page |
 | `icons.json` | The [Tabler icons](https://tabler.io/icons) the site uses, as SVG paths (MIT licence) |
 

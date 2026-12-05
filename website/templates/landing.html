@@ -2,173 +2,66 @@
 {% block title %}TinyFed · Federated learning for TinyML devices{% endblock %}
 {% block body_class %}landing{% endblock %}
 {% block body %}
-<a class="strip" href="/docs/flash">
-  <span class="strip-tag">New</span> <code>./tinyfed flash</code> One-command board setup {{ icon("arrow-right", 16, "nudge") }}
-</a>
+{# The board behind everything. scene.js draws it and moves the camera as the page scrolls. #}
+<div class="scene" aria-hidden="true"><canvas id="scene"></canvas></div>
 
 <main id="main">
-  <section class="hero wrap">
-    <div class="hero-copy">
-      <h1>Federated learning for devices too small to train</h1>
-      <ul class="hero-roles">
-        <li>{{ icon("cpu", 20) }}Inference on the device</li>
-        <li>{{ icon("device-mobile", 20) }}Training on the phone</li>
-        <li>{{ icon("server", 20) }}Averaging on the server</li>
-      </ul>
-      <div class="actions">
-        <a class="button" href="/docs/quickstart">Get started {{ icon("arrow-right", 18, "nudge") }}</a>
-        <a class="button quiet" href="{{ repo }}">{{ icon("brand-github", 18) }} GitHub</a>
-      </div>
-      <ul class="hero-tags">
-        <li>{{ icon("check", 16) }}Open source</li>
-        <li>{{ icon("check", 16) }}Runs on a laptop</li>
-        <li>{{ icon("check", 16) }}No board or phone needed</li>
-      </ul>
+  <section class="hero" data-stop>
+    <h1>Focus on the model, not the handoffs</h1>
+    <p class="hero-sub">Federated learning for TinyML devices. Bluetooth, uploads and averaging handled.</p>
+    <div class="actions">
+      <a class="button" href="/docs/quickstart">Get started {{ icon("arrow-right", 18, "nudge") }}</a>
+      <a class="button glass" href="{{ repo }}">{{ icon("brand-github", 18) }} GitHub</a>
     </div>
-
-    <div class="demo">
-      <div class="flow" data-round role="img" aria-label="Events travel from the device to the phone over Bluetooth. Weights travel from the phone to the server over HTTPS. New models come back the same way.">
-        <div class="flow-node" data-node="device">{{ icon("cpu", 26) }}<strong>Device</strong><span>Inference</span></div>
-        <div class="flow-link" data-link="ble"><small>Bluetooth LE</small><i class="lane out"></i><i class="lane back"></i><small class="lanes"><b>events</b><b>model</b></small></div>
-        <div class="flow-node" data-node="phone">{{ icon("device-mobile", 26) }}<strong>Phone</strong><span>Training</span></div>
-        <div class="flow-link" data-link="http"><small>HTTPS</small><i class="lane out"></i><i class="lane back"></i><small class="lanes"><b>weights</b><b>model</b></small></div>
-        <div class="flow-node" data-node="server">{{ icon("server", 26) }}<strong>Server</strong><span>Averaging</span></div>
-      </div>
-      <div class="tabs" data-tabs>
-        <div class="tab-list" role="tablist" aria-label="Your code for each part">
-          <i class="tab-pill" aria-hidden="true"></i>
-          <button role="tab" aria-selected="true" aria-controls="tab-device" id="t-device">{{ icon("cpu", 18) }}Device</button>
-          <button role="tab" aria-selected="false" aria-controls="tab-phone" id="t-phone" tabindex="-1">{{ icon("device-mobile", 18) }}Phone</button>
-          <button role="tab" aria-selected="false" aria-controls="tab-server" id="t-server" tabindex="-1">{{ icon("server", 18) }}Server</button>
-        </div>
-        <div role="tabpanel" id="tab-device" aria-labelledby="t-device">{{ snippets.device }}</div>
-        <div role="tabpanel" id="tab-phone" aria-labelledby="t-phone" hidden>{{ snippets.phone }}</div>
-        <div role="tabpanel" id="tab-server" aria-labelledby="t-server" hidden>{{ snippets.server }}</div>
-      </div>
-    </div>
+    <a class="hero-new" href="/docs/flash"><code>./tinyfed flash</code> One-command board setup {{ icon("arrow-right", 16, "nudge") }}</a>
+    <a class="hero-cue" href="#device">The three parts {{ icon("chevron-down", 18) }}</a>
   </section>
 
-  <section class="facts wrap" aria-label="TinyFed in numbers">
-    <div><strong>3</strong><span>libraries, one protocol</span></div>
-    <div><strong>~150</strong><span>lines, full minimal example</span></div>
-    <div><strong>20 bytes</strong><span>per Bluetooth packet</span></div>
-    <div><strong>0</strong><span>raw samples uploaded</span></div>
+  <section class="stop" id="device">
+    <article class="panel" data-stop>
+      <header>{{ icon("cpu", 22) }}<h2>Inference on the device</h2><code>lib/device</code></header>
+      {{ snippets.device }}
+      <dl class="roles">
+        <div><dt>You</dt><dd>Forward pass</dd><dd>Event trigger</dd><dd>Event bytes</dd></div>
+        <div><dt>TinyFed</dt><dd>Bluetooth service</dd><dd>Chunked delivery</dd><dd>Offline queue</dd><dd>Safe model swap</dd></div>
+      </dl>
+    </article>
   </section>
 
-  <section class="wrap section">
-    <h2>One round</h2>
-    <ol class="round" data-round-steps>
-      <li><button type="button" data-phase="0"><span>01</span><h3>Detect</h3><p>Event to the phone, 20-byte packets</p></button></li>
-      <li><button type="button" data-phase="1"><span>02</span><h3>Label</h3><p>On the phone, never uploaded</p></button></li>
-      <li><button type="button" data-phase="2"><span>03</span><h3>Train</h3><p>Weights only, up to the server</p></button></li>
-      <li><button type="button" data-phase="3"><span>04</span><h3>Average</h3><p>New model, back to every device</p></button></li>
-    </ol>
-    <p class="more"><a href="/docs/rounds">How a round works {{ icon("arrow-right", 16, "nudge") }}</a></p>
+  <section class="stop" id="phone">
+    <article class="panel" data-stop>
+      <header>{{ icon("device-mobile", 22) }}<h2>Training on the phone</h2><code>@fedtiny/phone</code></header>
+      {{ snippets.phone }}
+      <dl class="roles">
+        <div><dt>You</dt><dd>Event decoder</dd><dd>Label source</dd><dd><code>train()</code></dd></div>
+        <div><dt>TinyFed</dt><dd>Scan, connect, reconnect</dd><dd>Event reassembly</dd><dd>Enrolment</dd><dd>Round upload, retry</dd></div>
+      </dl>
+    </article>
   </section>
 
-  <section class="band">
-    <div class="wrap">
-      <h2>Your model, TinyFed's plumbing</h2>
-      <div class="split" data-reveal>
-        <article>
-          <header>{{ icon("cpu", 22) }}<h3>Device</h3><code>lib/device</code></header>
-          <h4>You</h4>
-          <ul class="yours"><li>Forward pass</li><li>Event trigger</li><li>Event bytes</li></ul>
-          <h4>TinyFed</h4>
-          <ul class="ours">
-            <li>Bluetooth service</li>
-            <li>Chunked delivery, resend</li>
-            <li>Offline event queue</li>
-            <li>All-or-nothing model swap</li>
-          </ul>
-        </article>
-        <article>
-          <header>{{ icon("device-mobile", 22) }}<h3>Phone</h3><code>@fedtiny/phone</code></header>
-          <h4>You</h4>
-          <ul class="yours"><li>Event decoder</li><li>Label source</li><li><code>train()</code></li></ul>
-          <h4>TinyFed</h4>
-          <ul class="ours">
-            <li>Scan, connect, reconnect</li>
-            <li>Event reassembly</li>
-            <li>Server enrolment</li>
-            <li>Round download, upload, retry</li>
-          </ul>
-        </article>
-        <article>
-          <header>{{ icon("server", 22) }}<h3>Server</h3><code>fedtiny</code></header>
-          <h4>You</h4>
-          <ul class="yours"><li>First weights</li><li>JSON model spec</li></ul>
-          <h4>TinyFed</h4>
-          <ul class="ours">
-            <li>Phone enrolment, tokens</li>
-            <li>Update validation</li>
-            <li>Clipped, weighted FedAvg</li>
-            <li>Versions, API, dashboard</li>
-          </ul>
-        </article>
-      </div>
+  <section class="stop" id="server">
+    <article class="panel" data-stop>
+      <header>{{ icon("server", 22) }}<h2>Averaging on the server</h2><code>fedtiny</code></header>
+      {{ snippets.server }}
+      <dl class="roles">
+        <div><dt>You</dt><dd>First weights</dd><dd>JSON model spec</dd></div>
+        <div><dt>TinyFed</dt><dd>Phone tokens</dd><dd>Update validation</dd><dd>Clipped FedAvg</dd><dd>Versions, API, dashboard</dd></div>
+      </dl>
+    </article>
+  </section>
+
+  <section class="finale" data-stop>
+    <h2>Let's get started</h2>
+    <p>A federated round in ten minutes. No board or phone needed.</p>
+    <div class="actions">
+      <a class="button" href="/docs/quickstart">Start the quickstart {{ icon("arrow-right", 18, "nudge") }}</a>
+      <a class="button glass" href="/docs">{{ icon("book", 18) }} Read the docs</a>
     </div>
-  </section>
-
-  <section class="band dark">
-    <div class="wrap">
-      <h2>Built in</h2>
-      <div class="bento" data-reveal>
-        <article>{{ icon("puzzle", 24) }}<h3>Any model that fits</h3><p>Up to 65,535 float32 weights</p></article>
-        <article>{{ icon("shield-lock", 24) }}<h3>All-or-nothing updates</h3><p>Staged, checksummed, then swapped</p></article>
-        <article>{{ icon("refresh", 24) }}<h3>Offline events</h3><p>Held until the phone is back</p></article>
-        <article>{{ icon("key", 24) }}<h3>Optional pairing</h3><p>One phone per device</p></article>
-        <article>{{ icon("test-pipe", 24) }}<h3>No-hardware development</h3><p><code>SimulatedDevice</code>, real protocol</p></article>
-        <article>{{ icon("users", 24) }}<h3>Guarded averaging</h3><p>Sample-weighted, clipped, capped</p></article>
-        <article>{{ icon("database", 24) }}<h3>SQLite or Postgres</h3><p>A file locally, a URL when hosted</p></article>
-        <article>{{ icon("usb", 24) }}<h3>One-command flash</h3><p><code>./tinyfed flash</code></p></article>
-      </div>
-    </div>
-  </section>
-
-  <section class="wrap section example">
-    <div>
-      <h2>Reference app: fall detection</h2>
-      <ul class="chips">
-        <li>Arduino Nano 33 BLE Sense</li>
-        <li>1,210 weights</li>
-        <li>TensorFlow.js</li>
-      </ul>
-      <div class="actions">
-        <a class="button" href="/example">Open the live example {{ icon("arrow-up-right", 18, "nudge up") }}</a>
-        <a class="button quiet" href="/docs/examples/fall-detection">How it's built</a>
-      </div>
-    </div>
-    <ul class="example-list">
-      <li>{{ icon("cpu", 20) }}<div><strong>Firmware</strong><span>IMU sampling, impact trigger, forward pass in C</span></div></li>
-      <li>{{ icon("device-mobile", 20) }}<div><strong>Expo app</strong><span>“Did you fall?” prompts, background monitoring, practice sensor</span></div></li>
-      <li>{{ icon("server", 20) }}<div><strong>Server</strong><span>Model spec, twenty lines of Python</span></div></li>
-    </ul>
-  </section>
-
-  <section class="band">
-    <div class="wrap limits">
-      <div>
-        <h2>Not yet</h2>
-        <p class="more"><a href="/docs/limits">All the limits, with reasons {{ icon("arrow-right", 16, "nudge") }}</a></p>
-      </div>
-      <ul>
-        <li>{{ icon("alert-triangle", 20) }}<div><strong>Tested in simulation only</strong><span>No run on a physical board and phone yet</span></div></li>
-        <li>{{ icon("lock", 20) }}<div><strong>No secure aggregation</strong><span>Per-phone updates visible to the server, Bluetooth link unencrypted</span></div></li>
-        <li>{{ icon("stack-2", 20) }}<div><strong>One model per server</strong><span>One weight count for every device</span></div></li>
-        <li>{{ icon("bolt", 20) }}<div><strong>Models in device RAM</strong><span>Gone after a power cycle, until the phone reconnects</span></div></li>
-      </ul>
-    </div>
-  </section>
-
-  <section class="cta">
-    <div class="wrap">
-      <h2>A federated round in ten minutes</h2>
-      <div class="actions">
-        <a class="button invert" href="/docs/quickstart">Start the quickstart {{ icon("arrow-right", 18, "nudge") }}</a>
-        <a class="button outline" href="{{ repo }}">{{ icon("brand-github", 18) }} Star on GitHub</a>
-      </div>
-    </div>
+    <p class="finale-more">
+      <a href="/example">Live fall-detection example {{ icon("arrow-up-right", 16, "nudge up") }}</a>
+      <a href="{{ repo }}">{{ icon("brand-github", 16) }} GitHub</a>
+    </p>
   </section>
 </main>
 {% endblock %}
+{% block scripts %}<script type="module" src="/assets/scene.js"></script>{% endblock %}
