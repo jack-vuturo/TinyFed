@@ -180,7 +180,7 @@ class Site:
     def landing(self) -> str:
         # Each snippet is one file, cut into the landing page's steps at lines holding only "// ---" or "# ---".
         snippets = {}
-        for path in sorted((HERE / "snippets").iterdir()):
+        for path in sorted(p for p in (HERE / "snippets").iterdir() if p.is_file()):  # a host may add __pycache__
             language = {"py": "python"}.get(path.suffix[1:], path.suffix[1:])
             parts = re.split(r"^(?://|#) ---[ \t]*\n", path.read_text(encoding="utf-8"), flags=re.M)
             snippets[path.stem] = [Markup(code_block(part, language, path.name)) for part in parts]
