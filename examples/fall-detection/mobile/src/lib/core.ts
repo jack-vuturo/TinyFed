@@ -11,14 +11,17 @@ import {
   ApiError,
   DeviceEvent,
   FedServer,
+  NotOwnerError,
   RoundResult,
   base64ToFloats,
   deviceVersion,
   floatsToBase64,
+  makePairingKey,
   normalizeUrl,
 } from '@fedtiny/phone';
 import { EpochProgress, LabelledWindow, classifierTrainer } from '@fedtiny/phone/tfjs';
 
+import { DEFAULT_SERVER_URL } from './config';
 import { bleTransport } from './fall/ble';
 import { FallSpec, ImuInfo, SequenceTracker, decodeImuInfo, decodeImuPacket, decodeWindow, thresholdConfig } from './fall/codec';
 import { BoardConnection, DEMO_DEVICE_ID, demoTransport, setDemoSpec } from './fall/demo';
@@ -108,7 +111,10 @@ export function init(): Promise<void> {
   return (started ??= (async () => {
     // Register before anything else so an answer that launched the app is not missed.
     initNotifications((eventId, fell) => void answerEvent(eventId, fell));
-    const [settings, model, events] = await Promise.all([storage.loadSettings(), storage.loadModel(), storage.loadEvents()]);
+    const [settings, model, stored] = await Promise.all([storage.loadSettings(), storage.loadModel(), storage.loadEvents()]);
+    // Without Bluetooth (the browser) there is only the practice sensor, so
+    // everything recorded here is practice, including events from before that was tracked.
+    const events = bleTransport.available ? stored : stored.map((e) => ({ ...e, practice: true }));
     setDemoSpec(model?.spec ?? null);
     set({ loaded: true, settings, model, events });
 
@@ -119,7 +125,8 @@ export function init(): Promise<void> {
     });
     setInterval(() => void poll(), 30000);
     void poll();
-    if (settings.unsentAnswers > 0) scheduleTraining();
+    if (settings.unsentAnswers > 0 && events.some((e) => e.fell !== null && !e.practice)) scheduleTraining();
+    else if (settings.unsentAnswers > 0) updateSettings({ unsentAnswers: 0 }); // only practice answers were waiting
     if (settings.lastBoard && bleTransport.available) void connectBoard(settings.lastBoard.id, settings.lastBoard.name, true);
   })());
 }
@@ -171,6 +178,16 @@ export function setLiveTrace(on: boolean) {
   applyLive();
 }
 
+/** This phone's pairing key, made the first time it is needed. */
+function sensorKey(): Uint8Array {
+  let hex = state.settings.sensorKey;
+  if (!/^[0-9a-f]{16}$/.test(hex)) {
+    hex = Array.from(makePairingKey(), (b) => b.toString(16).padStart(2, '0')).join('');
+    updateSettings({ sensorKey: hex });
+  }
+  return Uint8Array.from(hex.match(/../g)!, (pair) => parseInt(pair, 16));
+}
+
 export async function connectBoard(id: string, name: string, wait = false): Promise<void> {
   const mine = ++attempt;
   const demo = id === DEMO_DEVICE_ID;
@@ -183,7 +200,7 @@ export async function connectBoard(id: string, name: string, wait = false): Prom
     const conn: BoardConnection = await (demo ? demoTransport : bleTransport).connect(
       id,
       {
-        onEvent: onBoardEvent,
+        onEvent: (event) => onBoardEvent(event, demo),
         onDisconnect: () => {
           if (mine !== attempt) return;
           connection = null;
@@ -193,7 +210,7 @@ export async function connectBoard(id: string, name: string, wait = false): Prom
           else void connectBoard(id, name, true);
         },
       },
-      { wait },
+      { wait, key: sensorKey() },
     );
     if (mine !== attempt) return void conn.disconnect();
     connection = conn;
@@ -212,7 +229,12 @@ export async function connectBoard(id: string, name: string, wait = false): Prom
     void pushModelToBoard();
   } catch (e) {
     if (mine !== attempt) return;
-    if (wait) {
+    if (e instanceof NotOwnerError) {
+      // Someone reset the sensor and paired another phone. Waiting will not help.
+      updateSettings({ lastBoard: null });
+      void stopMonitoring();
+      set({ board: { status: 'none', notice: `${name} is paired with another phone. Press the small button on the sensor so its light blinks, then find it again.` } });
+    } else if (wait) {
       setTimeout(() => mine === attempt && void connectBoard(id, name, true), 5000);
     } else {
       const reason = (e as Error)?.message ?? '';
@@ -232,6 +254,13 @@ export async function disconnectBoard(): Promise<void> {
   live = false;
   if (last) await bleTransport.cancel(last.id);
   await stopMonitoring();
+}
+
+/** Unpairs: the sensor forgets this phone and blinks, ready for any phone. */
+export async function forgetBoard(): Promise<void> {
+  attempt++; // the sensor drops the link when it forgets; do not reconnect
+  await connection?.forget().catch(() => {}); // out of reach: its reset button does the same
+  await disconnectBoard();
 }
 
 export function simulateImpact(kind: EventKind) {
@@ -271,10 +300,14 @@ async function pushModelToBoard(): Promise<void> {
 
 // ---- Events and answers -------------------------------------------------------
 
-function onBoardEvent(event: DeviceEvent) {
+function onBoardEvent(event: DeviceEvent, practice: boolean) {
   if (!imu) return;
   const window = decodeWindow(event.payload, imu);
   const at = Date.now() - event.ageSeconds * 1000;
+  // The sensor repeats its last event when the app comes back from being closed
+  // in the background. The age it reports is in whole seconds, so the same bump
+  // lands within a second or so of where it was first recorded.
+  if (state.events.some((e) => Math.abs(e.at - at) < 2000 && e.score === event.score && e.modelVersion === event.modelVersion)) return;
   const entry: FallEvent = {
     id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
     at,
@@ -282,6 +315,7 @@ function onBoardEvent(event: DeviceEvent) {
     asked: event.ask,
     modelVersion: event.modelVersion,
     fell: null,
+    ...(practice ? { practice: true } : null),
   };
   void enqueue(async () => {
     set({ events: await storage.addEvent(state.events, entry, window) });
@@ -298,6 +332,7 @@ export function answerEvent(id: string, fell: boolean): Promise<void> {
     set({ events });
     await storage.saveEvents(events);
     void dismissPrompt(id);
+    if (current.practice) return; // practice answers stay on this phone
     updateSettings({ unsentAnswers: state.settings.unsentAnswers + 1 });
     scheduleTraining();
   });
@@ -329,9 +364,56 @@ export async function refreshModel(): Promise<void> {
   void pushModelToBoard();
 }
 
+let joining = false;
+/** Joins the default learning group without being asked, and keeps trying while offline. */
+async function joinDefaultGroup() {
+  const { serverUrl } = state.settings;
+  if (joining || !DEFAULT_SERVER_URL || isRegistered(state.settings)) return;
+  if (normalizeUrl(serverUrl) !== normalizeUrl(DEFAULT_SERVER_URL)) return; // a group the wearer typed is joined from Settings
+  joining = true;
+  try {
+    await registerWithServer();
+  } catch {
+    // Offline or the group is down. The next poll tries again.
+  } finally {
+    joining = false;
+  }
+}
+
+/** Goes back to the default group after trying a different one. */
+export function backToDefaultGroup() {
+  updateSettings({ serverUrl: DEFAULT_SERVER_URL, enrollKey: '', token: null, registeredUrl: null });
+  void joinDefaultGroup();
+}
+
 async function poll() {
-  if (!isRegistered(state.settings) || state.sync.busy) return;
+  if (!isRegistered(state.settings)) return void joinDefaultGroup();
+  if (state.sync.busy) return;
   await refreshModel().catch(() => {}); // offline is fine; the board keeps its model
+}
+
+/**
+ * The "Sync now" button: sends what this phone has learned, if there is enough
+ * to send, then fetches the group's latest model whether or not anything was sent.
+ */
+export async function syncNow(): Promise<{ sent: boolean; version: number | null }> {
+  if (state.sync.busy) return { sent: false, version: state.model?.version ?? null };
+  if (!isRegistered(state.settings)) {
+    setSync({ error: 'Join a learning group first.' });
+    return { sent: false, version: state.model?.version ?? null };
+  }
+  const before = state.sync.last;
+  await train(true);
+  const sent = state.sync.last !== before;
+  const trainError = state.sync.error;
+  try {
+    await refreshModel();
+    // Keep the reason nothing was sent on screen; the download still happened.
+    if (trainError) setSync({ error: trainError });
+  } catch (e) {
+    setSync({ error: `Could not reach your learning group. ${(e as Error).message}` });
+  }
+  return { sent, version: state.model?.version ?? null };
 }
 
 let trainTimer: ReturnType<typeof setTimeout> | null = null;
@@ -349,7 +431,7 @@ function scheduleTraining() {
 export async function train(manual: boolean): Promise<void> {
   if (state.sync.busy) return;
   const explain = (error: string) => manual && setSync({ error });
-  if (!isRegistered(state.settings)) return void explain('Connect to a training server first.');
+  if (!isRegistered(state.settings)) return void explain('Join a learning group first.');
   const { serverUrl, token } = state.settings;
   const answersAtStart = state.settings.unsentAnswers;
   let sent = false;

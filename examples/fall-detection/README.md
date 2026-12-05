@@ -20,7 +20,7 @@ its board.
 | ----------- | ------------------------------------------------------------------ | --------------------------------------------------------- |
 | `firmware/` | IMU sampling, impact trigger, the fall model's forward pass        | Bluetooth, event delivery, staged model updates           |
 | `mobile/`   | The app's screens, "Did you fall?" prompts, IMU decoding, storage  | Board link, server client, training rounds, TensorFlow.js trainer |
-| `server/`   | The model spec (`fall_model.py`) and a five-line `wsgi.py`         | Registry, FedAvg rounds, dashboard, API                   |
+| `server/`   | The model spec (`fall_model.py`), the website (`site.html`) and a short `wsgi.py`         | Registry, FedAvg rounds, API, SQLite or Postgres                   |
 
 Movement recordings never leave the phone. An update contains the model
 weights, the number of answers used, and four accuracy/loss numbers.
@@ -31,7 +31,7 @@ weights, the number of answers used, and four accuracy/loss numbers.
   "fall", and a board with no model asks about every impact of 2 g or more. The
   "No" answers teach it which impacts to stop asking about.
 - **Missed falls need the wearer.** The board reports every hard impact, including
-  ones it did not ask about. They are listed on the Events tab, where a missed
+  ones it did not ask about. They are listed under Activity on the home screen, where a missed
   fall can be marked. This is the only way the model learns it was too quiet.
 - **Updates are automatic.** A few seconds after an answer, the phone trains and
   sends an update. When enough phones have reported, the server publishes a new
@@ -42,8 +42,11 @@ weights, the number of answers used, and four accuracy/loss numbers.
 ```bash
 cd examples/fall-detection/server
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # installs lib/server from this repo
-.venv/bin/python wsgi.py            # http://<this-machine>:5000, dashboard at /
+.venv/bin/python wsgi.py            # http://<this-machine>:5000, website at /
 ```
+
+On a Mac, port 5000 is usually taken by AirPlay Receiver; use
+`.venv/bin/flask --app wsgi run --host 0.0.0.0 --port 5055` instead.
 
 For anything beyond a bench test run it under gunicorn behind HTTPS:
 `.venv/bin/gunicorn -b 0.0.0.0:5000 wsgi:app`.
@@ -57,6 +60,15 @@ delete the database file to apply a changed spec. The layer sizes are also
 compiled into the firmware (`fall_model.h`), so changing the architecture
 means reflashing boards. Weights update over Bluetooth.
 
+The front page is this example's website (`site.html`): what FedTiny is, the
+live model, and an admin control that makes a new model version on demand
+(`FED_ADMIN_TOKEN`).
+
+By default everything is kept in one SQLite file (`FED_DATABASE`, `fed.sqlite3`).
+Hosts with no disk of their own, such as Vercel, need Postgres instead: set
+`DATABASE_URL` (or `FED_DATABASE`) to a `postgresql://` URL, and optionally
+`FED_DB_SCHEMA` to keep the tables in their own schema.
+
 Tests: `.venv/bin/python -m pytest`
 
 ## 2. Firmware
@@ -67,7 +79,16 @@ Include Library > Add .ZIP Library** and pick a zip of this repository's
 open `firmware/FedTinyFall/FedTinyFall.ino` (keep `fall_model.h` beside it),
 install the **ArduinoBLE** library and the IMU library for your board (**Arduino_LSM9DS1** for Rev1; for Rev2 install
 **Arduino_BMI270_BMM150** and uncomment `NANO33_BLE_SENSE_REV2`), then upload.
-The board advertises as `FedTiny-XXXX`; the LED is on while a phone is connected.
+The board advertises as `FedTiny-XXXX`.
+
+**Pairing.** A sensor belongs to one phone. With no owner it is in pairing mode:
+the LED blinks once a second and the app lists it under "Find my sensor". The
+first phone to connect becomes the owner; after that the LED is steady while
+that phone is connected and off otherwise, and any other phone is refused. To
+pair with a different phone, press the board's reset button or choose "Forget
+this sensor" in the app's settings. The owner is kept in RAM, like the model,
+and the link is not encrypted: pairing stops mix-ups between wearers, not a
+determined attacker.
 
 - The model is held in RAM. After a power cycle the board has no model and asks
   about every impact until the phone reconnects and uploads it again (automatic).
@@ -85,21 +106,28 @@ npm install               # also copies lib/phone from this repo; run again afte
 npx expo run:android      # or: npx expo run:ios   (or eas build --profile development)
 ```
 
-- **Board**: scan and connect to a `FedTiny-XXXX` board. The app remembers it
-  and reconnects by itself. "Use the demo board" simulates falls and bumps for
-  trying the app without hardware.
-- **Events**: pending "Did you fall?" prompts, and every impact the board
-  reported, where answers can be given or changed.
-- **Train**: enter the server address (for example `192.168.1.20:5000`). From
-  then on updates are sent automatically.
+- **Home** is the whole app on one screen: whether you are covered, a "Did you
+  fall?" prompt when the sensor asks, today's bumps, how learning is going, and
+  every bump the sensor reported, where answers can be given or changed.
+  "Find my sensor" lists sensors in pairing mode; the app remembers the one it
+  paired with and reconnects by itself. "Try it without a sensor" uses a
+  practice sensor that simulates falls and bumps. Practice answers stay on the
+  phone and are never trained on.
+- **Settings**: the sensor (disconnect, forget, raw signal), Sync now, and the
+  learning group. The app joins the group in `expo.extra.serverUrl` (app.json)
+  by itself; "Use a different group" takes another server address (for example
+  `192.168.1.20:5000`).
 
 Background behaviour:
 
 - **Android** runs a foreground service while a board is connected, which shows a
   permanent "Watching for falls" notification. Android requires this.
-- **iOS** uses the Bluetooth background mode. It stops if the app is force-quit
-  from the app switcher.
-- The notification has **Yes, I fell** and **No** buttons that answer without
+- **iOS** uses the Bluetooth background mode with state restoration: if iOS
+  closes the app to free memory, it keeps the sensor connection and starts the
+  app again in the background when the sensor sends something. The app then asks
+  the sensor to repeat its last event. It stops if the app is force-quit from
+  the app switcher, and after a phone restart until the app is opened once.
+- The notification has **Yes, I fell** and **No, I'm fine** buttons that answer without
   opening the app.
 
 Plain `http://` to a LAN address is enabled for bench use (Android cleartext,
@@ -126,10 +154,10 @@ npx tsx scripts/simulate.ts http://127.0.0.1:5000 4 8    # 4 simulated wearers, 
 gcc -std=c99 -O2 -o /tmp/ft_host ../firmware/test/host.c -lm
 npx tsx scripts/firmware-check.ts /tmp/ft_host            # firmware C code vs the phone's TypeScript
 npx tsx scripts/codec-check.ts                            # this app's packet decoding
-npx expo start --web                                      # the app in a browser, demo board only
+npx expo start --web                                      # the app in a browser, practice sensor only
 ```
 
-The demo board is FedTiny's in-memory device with this app's model on top, so
+The practice sensor is FedTiny's in-memory device with this app's model on top, so
 it goes through the same protocol code as a real board.
 
 `firmware-check` compiles the firmware's hardware-independent code on a PC and
@@ -149,7 +177,7 @@ The library leaves four fields to the application; this one fills them like so
 | Event payload | The 2-second window: 100 samples of `int16` ax, ay, az, gx, gy, gz (1,200 bytes, 68 packets) |
 | Event score and ask flag | P(fall) as 0-255; ask when it reaches the threshold, or always with no model |
 | Model config | One byte: the alert threshold as 0-255 |
-| Live stream | `uint16` sequence, then `int16` ax, ay, az, gx, gy, gz, at 50 Hz while the Board tab is open |
+| Live stream | `uint16` sequence, then `int16` ax, ay, az, gx, gy, gz, at 50 Hz while the app is showing movement |
 
 ## Limits worth knowing
 

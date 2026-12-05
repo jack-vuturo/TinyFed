@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
-    "@fedtiny/phone": "file:../../../lib/phone",
+    "@expo-google-fonts/poppins": "^0.4.1",
     "@expo/metro-runtime": "~58.0.18",
+    "@fedtiny/phone": "file:../../../lib/phone",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@tensorflow/tfjs-backend-cpu": "^4.22.0",
     "@tensorflow/tfjs-core": "^4.22.0",
@@ -13,6 +14,7 @@
     "expo-build-properties": "~58.0.12",
     "expo-constants": "~58.0.16",
     "expo-dev-client": "~58.0.22",
+    "expo-font": "~58.0.12",
     "expo-linking": "~58.0.17",
     "expo-notifications": "~58.1.11",
     "expo-router": "~58.0.34",

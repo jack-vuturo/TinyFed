@@ -1,4 +1,6 @@
 # The FedTiny server library from this repository, plus a production server.
 -e ../../../lib/server
+# Only needed when the database is Postgres (DATABASE_URL), as on Vercel.
+psycopg[binary]>=3.2,<4
 gunicorn>=23
 pytest>=8

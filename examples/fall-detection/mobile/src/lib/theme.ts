@@ -1,18 +1,23 @@
-// Bench-instrument palette: cool paper, ink, and two trace colours that carry
-// meaning everywhere. Teal is acceleration and "healthy"; amber is rotation and
-// "in progress".
+// Black on white, with one red. Red marks what matters right now: a fall, the
+// question about one, and progress. Nothing decorative is red.
 export const c = {
-  paper: '#EEF2F4',
-  sheet: '#FFFFFF',
-  ink: '#14263B',
-  soft: '#5C6B7C',
-  rule: '#CFD8DE',
-  teal: '#0E8F8B',
-  tealSoft: '#D6EEEC',
-  amber: '#B97F00',
-  amberSoft: '#F6E9C8',
-  danger: '#B3261E',
+  white: '#FFFFFF',
+  black: '#000000',
+  fog: '#F3F3F3',
+  line: '#E2E2E2',
+  mute: '#6B6B6B',
+  red: '#E11D2E',
+  redSoft: '#FDECEE',
 };
 
-export const accelColors = ['#0E8F8B', '#4DB6AC', '#075E5B'];
-export const gyroColors = ['#B97F00', '#E0A93B', '#7A5300'];
+// Poppins: circles and straight strokes, the same geometry as the symbols.
+// Weight comes from the family name, so styles never set fontWeight.
+export const font = {
+  regular: 'Poppins_400Regular',
+  medium: 'Poppins_500Medium',
+  bold: 'Poppins_600SemiBold',
+};
+
+// Raw signal colours for the detailed trace: black is acceleration, red is rotation.
+export const accelColors = ['#000000', '#6B6B6B', '#A6A6A6'];
+export const gyroColors = ['#E11D2E', '#F0808A', '#8C0F1A'];

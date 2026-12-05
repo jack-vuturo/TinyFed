@@ -121,6 +121,10 @@ points add them:
 - `@fedtiny/phone/tfjs`: `classifierTrainer(samples)`, a ready-made `train`
   function for layer-spec classifiers in TensorFlow.js.
 
+On iOS, pass `createBleTransport({ restoreStateIdentifier })` to keep the device
+connection when iOS closes the app in the background; the app is started again
+when the device sends something, and the last event is requested again.
+
 `SimulatedDevice` is a FedTiny device in memory that speaks the real protocol,
 for demo modes and tests without hardware.
 
@@ -173,12 +177,21 @@ little-endian; every packet fits the default 23-byte MTU.
 | Characteristic | Properties | Payload |
 | -------------- | ---------- | ------- |
 | `fed10001-...` | notify | Live stream: application-defined, up to 20 bytes per packet |
-| `fed10002-...` | read   | Info: `u8` protocol, `u8` reserved, `u16` model version, `u16` weight count, `u16` event bytes, then up to 12 application bytes |
+| `fed10002-...` | read   | Info: `u8` protocol, `u8` pairing state (0 = no pairing; else bit 2 set, bit 0 pairing mode, bit 1 this phone unlocked), `u16` model version, `u16` weight count, `u16` event bytes, then up to 12 application bytes |
 | `fed10003-...` | notify | Event packets: `u8` event id, `u8` index, payload. Index 0: `u16` model version, `u8` score, `u8` flags (bit 0 = ask for a label), `u16` payload bytes, `u16` age in seconds. Others: the payload, 18 bytes each |
-| `fed10004-...` | write  | `0x01` begin (`u16` version, `u16` count, 0-15 application config bytes), `0x02` data (`u16` index, 1-4 `float32`), `0x03` commit (`u32` byte sum), `0x04` resend last event |
+| `fed10004-...` | write  | `0x01` begin (`u16` version, `u16` count, 0-15 application config bytes), `0x02` data (`u16` index, 1-4 `float32`), `0x03` commit (`u32` byte sum), `0x04` resend last event, `0x05` pair (8-byte phone key), `0x06` forget the phone |
 
 A model upload is staged on the device and replaces the running model only when
 every weight has arrived and the checksum matches.
+
+**Pairing** is optional (`fed.enablePairing()` on the device, a `key` when the
+phone connects). A device that uses it belongs to one phone. With no owner it is
+in pairing mode and advertises manufacturer data `FT` plus its state; the first
+phone to send a key becomes the owner. After that only a phone presenting the
+same key is served, and any other connection gets no data and is dropped after
+5 seconds. A reset, or the owner's forget command, returns it to pairing mode.
+The owner is kept in RAM, like the model, and the link is not encrypted: pairing
+stops mix-ups between devices, not a determined attacker.
 
 ## Checks that run without phones or boards
 

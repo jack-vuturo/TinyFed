@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { base64ToFloats, floatsToBase64 } from '@fedtiny/phone';
 
+import { DEFAULT_SERVER_URL } from './config';
 import { FallSpec } from './fall/codec';
 
 export type Settings = {
@@ -13,6 +14,8 @@ export type Settings = {
   registeredUrl: string | null;
   /** The board to reconnect to when the app starts or the link drops. */
   lastBoard: { id: string; name: string } | null;
+  /** This phone's pairing key, as hex. Made once; sensors it has paired with know it. */
+  sensorKey: string;
   /** Answers given since the last update reached the server. */
   unsentAnswers: number;
 };
@@ -29,15 +32,18 @@ export type FallEvent = {
   asked: boolean;
   modelVersion: number;
   fell: boolean | null;
+  /** Made by the practice sensor. Shown like any other, but never learned from or sent. */
+  practice?: boolean;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
-  serverUrl: '',
+  serverUrl: DEFAULT_SERVER_URL,
   phoneName: '',
   enrollKey: '',
   token: null,
   registeredUrl: null,
   lastBoard: null,
+  sensorKey: '',
   unsentAnswers: 0,
 };
 
@@ -53,7 +59,11 @@ async function readJson<T>(key: string, fallback: T): Promise<T> {
 }
 
 export const storage = {
-  loadSettings: async () => ({ ...DEFAULT_SETTINGS, ...(await readJson<Partial<Settings>>('settings', {})) }),
+  loadSettings: async () => {
+    const settings = { ...DEFAULT_SETTINGS, ...(await readJson<Partial<Settings>>('settings', {})) };
+    // No group chosen means the default one.
+    return settings.serverUrl.trim() ? settings : { ...settings, serverUrl: DEFAULT_SERVER_URL };
+  },
   saveSettings: (s: Settings) => AsyncStorage.setItem('settings', JSON.stringify(s)),
 
   loadModel: () => readJson<CachedModel | null>('model', null),
@@ -78,9 +88,9 @@ export const storage = {
     return next;
   },
 
-  /** Windows of every answered event, for training. */
+  /** Windows of every answered event from a real sensor, for training. */
   async loadAnswered(events: FallEvent[]): Promise<{ fell: boolean; data: Float32Array }[]> {
-    const answered = new Map(events.filter((e) => e.fell !== null).map((e) => [`e:${e.id}`, e.fell as boolean]));
+    const answered = new Map(events.filter((e) => e.fell !== null && !e.practice).map((e) => [`e:${e.id}`, e.fell as boolean]));
     const out: { fell: boolean; data: Float32Array }[] = [];
     const keys = [...answered.keys()];
     for (let i = 0; i < keys.length; i += 100) {
