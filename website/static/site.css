@@ -191,8 +191,6 @@ a:hover > .nudge.up { transform: translate(2px, -2px); }
 .scene { position: fixed; inset: 0; height: 100lvh; z-index: 0; pointer-events: none; }
 .scene canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 1.2s ease; }
 .scene-on .scene canvas { opacity: 1; }
-/* White closes in around the part the page is talking about; scene.js moves and fades it. */
-.scene::after { content: ""; position: absolute; inset: 0; opacity: var(--focus, 0); background: radial-gradient(circle at var(--focus-x, 50%) var(--focus-y, 50%), rgba(245, 246, 248, 0) 24vmin, rgba(245, 246, 248, .9) 64vmin); }
 .landing main, .landing .footer { position: relative; z-index: 1; }
 
 /* The bar starts clear and gathers into a glass capsule once the page moves. */
@@ -253,7 +251,8 @@ a:hover > .nudge.up { transform: translate(2px, -2px); }
 .handled li { padding: 7px 11px; border-radius: 999px; font: 500 13px/1.1 var(--text); color: var(--navy); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .2); }
 .handled li:first-child { padding-left: 2px; color: var(--soft); box-shadow: none; }
 
-.finale { min-height: 100svh; display: flex; flex-direction: column; align-items: center; text-align: center; padding: calc(var(--topbar) + 9vh) 24px 96px; }
+/* The closing words sit in the lower half; the camera lifts the three parts into the space above them. */
+.finale { min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; text-align: center; padding: 58vh 24px 11vh; }
 .finale h2 { font-size: clamp(40px, 6vw, 84px); line-height: 1; font-weight: 700; letter-spacing: -0.04em; text-shadow: 0 0 30px #f5f6f8; }
 .finale > p { margin-top: 18px; font-size: clamp(17px, 1.5vw, 20px); color: var(--ink-2); text-shadow: 0 0 16px #f5f6f8; }
 .finale .actions { margin-top: 34px; justify-content: center; }
@@ -314,4 +313,6 @@ a:hover > .nudge.up { transform: translate(2px, -2px); }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  /* The scene holds still, so the closing words get a plain backdrop instead of a camera move. */
+  .finale { background: linear-gradient(rgba(245, 246, 248, 0), #f5f6f8 45%); }
 }

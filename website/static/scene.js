@@ -4,7 +4,7 @@
 // square to everything else, and the camera only ever looks straight down the
 // board, never across it at an angle. The camera moves between them as the
 // page scrolls past each [data-stop] element, in page order:
-// overview, device, phone, server, overview.
+// overview, device, phone, server, and a closing view with the row held high.
 //
 // three.js comes from a CDN at a pinned version. If it cannot load, or the
 // browser has no WebGL, the page keeps its plain blue background.
@@ -29,7 +29,7 @@ const WIDE = [
   { p: [DEVICE.x, 14, 11.5], t: [DEVICE.x, 0, 0.4], o: [0.3, 0.03] },
   { p: [PHONE.x, 18.5, 14], t: [PHONE.x, 0, 0.5], o: [0.3, 0.03] },
   { p: [SERVER.x, 19.5, 15], t: [SERVER.x, 0, 0.5], o: [0.3, 0.03] },
-  { p: [0, 22, 23], t: [0, 0, 0.6], o: [0, -0.25] },
+  { p: [0, 21, 25], t: [0, 0, 0.6], o: [0, 0.2] },   // the closing view: the row sits above the last words
 ];
 // On a tall screen the row cannot fit side to side, so the overview looks along it.
 const TALL = [
@@ -37,7 +37,7 @@ const TALL = [
   { p: [DEVICE.x, 13, 10], t: [DEVICE.x, 0, 0], o: [0, 0.2] },
   { p: [PHONE.x, 19, 12], t: [PHONE.x, 0, 0.3], o: [0, 0.19] },
   { p: [SERVER.x, 19, 12.5], t: [SERVER.x, 0, 0.4], o: [0, 0.19] },
-  { p: [35, 30, 0], t: [2, 0, 0], o: [0, -0.28] },
+  { p: [47, 42.5, 0], t: [0, 0, 0], o: [0, 0.27] },
 ];
 
 const BLUE = {
@@ -463,9 +463,9 @@ async function start() {
   let width = 1;
   let height = 1;
   let keys = WIDE;
-  const focus = { part: 0, goal: 0, now: 0 };
-  const spotlight = new THREE.Vector3();
   let reach = 1; // how much further back the camera stands on a narrow window
+
+  const closing = stops[stops.length - 1].firstElementChild;
 
   // Where the page is, as a number from 0 (first stop) to stops.length - 1.
   const progress = () => {
@@ -494,21 +494,16 @@ async function start() {
     goal.p.set(mix(a.p[0], b.p[0], t), mix(a.p[1], b.p[1], t) + Math.sin(Math.PI * t) * 1.2, mix(a.p[2], b.p[2], t));
     goal.p.sub(goal.t).multiplyScalar(reach).add(goal.t);
     goal.o.set(mix(a.o[0], b.o[0], t), mix(a.o[1], b.o[1], t));
-    // The part the page is talking about, and how fully the camera has arrived at it.
-    focus.part = Math.round(clamp(u, 1, 3)) - 1;
-    focus.goal = clamp(1 - Math.abs(u - (focus.part + 1)) * 1.6);
+    // Past the closing view the page keeps scrolling: lift the picture with the page, so the row stays above the words.
+    // The words start 58% of the way down their section (.finale in site.css); any higher than that is lift.
+    const past = innerHeight * 0.58 - closing.getBoundingClientRect().top;
+    if (past > 0) goal.o.y += past / height;
   };
   const draw = () => {
     camera.position.copy(view.p);
     camera.lookAt(view.t);
     camera.setViewOffset(width, height, view.o.x * width, view.o.y * height, width, height);
     renderer.render(scene, camera);
-    // A white vignette (.scene::after in site.css) closes in around the part in focus.
-    const part = [DEVICE, PHONE, SERVER][focus.part];
-    spotlight.set(part.x, 0.2, part.z).project(camera);
-    holder.style.setProperty('--focus-x', ((spotlight.x + 1) * 50).toFixed(2) + '%');
-    holder.style.setProperty('--focus-y', ((1 - spotlight.y) * 50).toFixed(2) + '%');
-    holder.style.setProperty('--focus', focus.now.toFixed(3));
   };
   const resize = () => {
     width = holder.clientWidth;
@@ -542,7 +537,6 @@ async function start() {
     view.p.lerp(goal.p, ease);
     view.t.lerp(goal.t, ease);
     view.o.lerp(goal.o, ease);
-    focus.now += (focus.goal - focus.now) * ease;
     flow(time);
     deviceLed.material.color.copy(amber).multiplyScalar(Math.sin(time * 5) > 0.6 ? 1 : 0.3);
     for (const { lamp, phase, colour } of lamps) {
