@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fedtiny"
+version = "0.2.0"
+description = "Federated averaging server for TinyML devices that train through a phone"
+requires-python = ">=3.10"
+dependencies = ["Flask>=3.1,<4", "flask-cors>=6,<7", "numpy>=2,<3"]
+
+[project.optional-dependencies]
+serve = ["gunicorn>=23"]
+test = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["fedtiny"]
+
+[tool.setuptools.package-data]
+fedtiny = ["templates/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,35 @@
+{
+  "name": "@fedtiny/phone",
+  "version": "0.2.0",
+  "description": "Phone side of FedTiny: the BLE link to a TinyML device and the federated-learning client for the server",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ble-plx": "./src/ble-plx.ts",
+    "./tfjs": "./src/tfjs/index.ts"
+  },
+  "types": "./src/index.ts",
+  "files": ["src"],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx scripts/protocol-check.ts && tsx scripts/client-check.ts"
+  },
+  "peerDependencies": {
+    "@tensorflow/tfjs-backend-cpu": "^4.22.0",
+    "@tensorflow/tfjs-core": "^4.22.0",
+    "@tensorflow/tfjs-layers": "^4.22.0",
+    "react-native": "*",
+    "react-native-ble-plx": "^3.5.1"
+  },
+  "peerDependenciesMeta": {
+    "@tensorflow/tfjs-backend-cpu": { "optional": true },
+    "@tensorflow/tfjs-core": { "optional": true },
+    "@tensorflow/tfjs-layers": { "optional": true },
+    "react-native": { "optional": true },
+    "react-native-ble-plx": { "optional": true }
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3"
+  }
+}

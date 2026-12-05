@@ -1,0 +1,110 @@
+# Runs every check that needs no phone or board: the three library parts on
+# their own, the parts against each other, and both examples.
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  library:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Server library tests
+        working-directory: lib/server
+        run: |
+          pip install -e '.[test]'
+          python -m pytest -q
+
+      - name: Phone library checks
+        working-directory: lib/phone
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+      - name: Device core against the phone library
+        working-directory: lib/phone
+        run: |
+          gcc -std=c99 -Wall -Wextra -Werror -O2 -o "$RUNNER_TEMP/fedtiny_host" ../device/test/host.c
+          npx tsx scripts/device-check.ts "$RUNNER_TEMP/fedtiny_host"
+
+      - name: Minimal example, server and phones end to end
+        run: |
+          (cd examples/minimal && python server.py &)
+          sleep 3
+          cd lib/phone && npx tsx ../../examples/minimal/phone.ts http://127.0.0.1:5001
+
+  fall-detection:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: examples/fall-detection/mobile/package-lock.json
+
+      - name: Server
+        working-directory: examples/fall-detection/server
+        run: |
+          pip install -r requirements.txt
+          python -m pytest -q
+
+      - name: App typecheck and decoders
+        working-directory: examples/fall-detection/mobile
+        run: |
+          npm ci
+          npm run typecheck
+          npm run check
+
+      - name: Firmware logic against the app
+        working-directory: examples/fall-detection/mobile
+        run: |
+          gcc -std=c99 -Wall -Wextra -Werror -O2 -o "$RUNNER_TEMP/ft_host" ../firmware/test/host.c -lm
+          npx tsx scripts/firmware-check.ts "$RUNNER_TEMP/ft_host"
+
+      - name: Simulated wearers against the server
+        run: |
+          (cd examples/fall-detection/server && FED_DATABASE="$RUNNER_TEMP/sim.sqlite3" python wsgi.py &)
+          sleep 3
+          cd examples/fall-detection/mobile && npx tsx scripts/simulate.ts http://127.0.0.1:5000 3 2
+
+  sketches:
+    # Compiles the Arduino sketches for the Nano 33 BLE against the device library.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/compile-sketches@v1
+        with:
+          fqbn: arduino:mbed_nano:nano33ble
+          libraries: |
+            - source-path: lib/device
+            - name: ArduinoBLE
+            - name: Arduino_LSM9DS1
+          sketch-paths: |
+            - examples/fall-detection/firmware/FedTinyFall
+            - examples/minimal/Minimal
