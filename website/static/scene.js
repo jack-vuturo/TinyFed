@@ -1,5 +1,6 @@
 // The landing page's background: one circuit board with a TinyML device, a
-// phone and a server lying flat on it in a row, wired together. Everything is
+// phone and a server lying flat on it in a row, wired together. The board is
+// white with blue copper. Everything is
 // square to everything else, and the camera only ever looks straight down the
 // board, never across it at an angle. The camera moves between them as the
 // page scrolls past each [data-stop] element, in page order:
@@ -40,8 +41,8 @@ const TALL = [
 ];
 
 const BLUE = {
-  sky: 0x06183a, mask: '#0a2759', copper: '#18469a', line: 0x3f7fe0,
-  gold: 0xe9c46a, out: '255, 214, 138', back: '190, 228, 255',
+  sky: 0xf2f6ff, mask: '#f4f7ff', copper: '#a9c4f5', via: '#6f9bf0', ink: 'rgba(29, 78, 196, 0.9)', line: 0x9fbdf5,
+  gold: 0xe9c46a, out: '24, 84, 240', back: '0, 168, 255', quiet: '70, 130, 245',
 };
 
 // A small seeded random source, so the board looks the same on every visit.
@@ -73,18 +74,16 @@ async function start() {
 
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1;
-  renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(BLUE.sky);
-  scene.fog = new THREE.Fog(BLUE.sky, 26, 64);
+  scene.fog = new THREE.Fog(BLUE.sky, 30, 66);
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 200);
 
-  scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x0a2050, 1.05));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.8);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xdfe9ff, 2.3));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.5);
   sun.position.set(-9, 22, 13);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -92,7 +91,7 @@ async function start() {
   sun.shadow.bias = -0.0004;
   sun.shadow.radius = 5;
   scene.add(sun);
-  const rim = new THREE.DirectionalLight(0x5aa0ff, 1.4);
+  const rim = new THREE.DirectionalLight(0x9cc2ff, 0.6);
   rim.position.set(14, 8, -16);
   scene.add(rim);
 
@@ -102,7 +101,7 @@ async function start() {
   const M = {
     gold: metal(BLUE.gold, { roughness: 0.35 }),
     steel: metal(0xc6d2e6),
-    chip: solid(0x0b1226, { roughness: 0.4 }),
+    chip: solid(0x16306e, { roughness: 0.4 }),
   };
   const box = (w, h, d, material, x = 0, y = 0, z = 0) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
@@ -173,9 +172,9 @@ async function start() {
         g.globalAlpha = 1;
         for (const [px, pz] of [points[0], points[points.length - 1]]) {
           const [cx, cy] = at(px + sx, pz + sz);
-          g.fillStyle = '#b89a55';
+          g.fillStyle = BLUE.via;
           g.beginPath(); g.arc(cx, cy, 12, 0, Math.PI * 2); g.fill();
-          g.fillStyle = '#061c45';
+          g.fillStyle = BLUE.mask;
           g.beginPath(); g.arc(cx, cy, 5, 0, Math.PI * 2); g.fill();
         }
       }
@@ -192,7 +191,7 @@ async function start() {
     copper(g, random, 260, BOARD.w, BOARD.d, at, [[0, 0]]);
     // Silkscreen: an outline and a name by each part, and the two links.
     g.lineJoin = 'miter';
-    const ink = 'rgba(232, 241, 255, 0.92)';
+    const ink = BLUE.ink;
     const outline = (x, z, w, d) => {
       const [cx, cy] = at(x - w / 2, z - d / 2);
       g.strokeStyle = ink;
@@ -222,7 +221,7 @@ async function start() {
   });
   const board = new THREE.Mesh(
     new THREE.PlaneGeometry(BOARD.w, BOARD.d),
-    new THREE.MeshStandardMaterial({ map: boardTexture, roughness: 0.5, metalness: 0.25 }),
+    new THREE.MeshStandardMaterial({ map: boardTexture, roughness: 0.9, metalness: 0 }),
   );
   board.rotation.x = -Math.PI / 2;
   board.receiveShadow = true;
@@ -238,7 +237,7 @@ async function start() {
   });
   tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
   tile.repeat.set(280 / TILE, 280 / TILE);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(280, 280), new THREE.MeshStandardMaterial({ map: tile, roughness: 0.5, metalness: 0.25 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(280, 280), new THREE.MeshStandardMaterial({ map: tile, roughness: 0.9, metalness: 0 }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.012;
   ground.receiveShadow = true;
@@ -262,7 +261,7 @@ async function start() {
       along.addColorStop(0, `rgba(${rgb}, 0)`);
       along.addColorStop(0.55, `rgba(${rgb}, 0.12)`);
       along.addColorStop(0.9, `rgba(${rgb}, 0.9)`);
-      along.addColorStop(0.97, 'rgba(255, 255, 255, 1)');
+      along.addColorStop(0.97, `rgba(${rgb}, 1)`);
       along.addColorStop(1, `rgba(${rgb}, 0)`);
       g.fillStyle = along;
       g.fillRect(0, 0, W, H);
@@ -280,6 +279,7 @@ async function start() {
   };
   const base = new THREE.MeshBasicMaterial({ color: BLUE.line });
   const flows = [];
+  const glowing = (texture, opacity = 1) => new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity, depthWrite: false });
   const bus = (from, to, count, pitch, outward) => {
     const x0 = from.x + from.w / 2;
     const x1 = to.x - to.w / 2;
@@ -292,9 +292,7 @@ async function start() {
       line.position.set((x0 + x1) / 2, 0.012, z);
       const texture = streak(forward ? BLUE.out : BLUE.back);
       texture.repeat.x = (forward ? 1 : -1) * length / 9;   // one bright stretch every 9 units
-      const light = new THREE.Mesh(new THREE.PlaneGeometry(length, 0.34), new THREE.MeshBasicMaterial({
-        map: texture, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-      }));
+      const light = new THREE.Mesh(new THREE.PlaneGeometry(length, 0.3), glowing(texture));
       light.rotation.x = -Math.PI / 2;
       light.position.set((x0 + x1) / 2, 0.02, z);
       scene.add(line, light);
@@ -312,16 +310,41 @@ async function start() {
     for (const { texture, phase, speed } of flows) texture.offset.x = -(time * speed + phase);
   };
 
+  // ---- The rest of the board is live too, only quieter: faint light on lines
+  // running across and along it, away from the three parts ----
+  const quiet = new THREE.MeshBasicMaterial({ color: 0xbdd2f8 });
+  const pick = seeded(11);
+  for (let i = 0; i < 46; i++) {
+    const across = i % 2 === 0;
+    const length = 8 + Math.floor(pick() * 16);
+    const x = Math.round((pick() - 0.5) * 68);
+    const z = Math.round((pick() - 0.5) * 34) + 0.5;
+    const nearRow = across ? Math.abs(z) < 6.5 && Math.abs(x) < 16 + length / 2 : Math.abs(x) < 16 && Math.abs(z) < 6.5 + length / 2;
+    if (nearRow) continue;
+    const texture = streak(BLUE.quiet);
+    texture.repeat.x = (pick() < 0.5 ? 1 : -1) * length / 14;
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(length, 0.06), quiet);
+    const light = new THREE.Mesh(new THREE.PlaneGeometry(length, 0.24), glowing(texture, 0.8));
+    for (const mesh of [line, light]) {
+      mesh.rotation.x = -Math.PI / 2;
+      if (!across) mesh.rotation.z = Math.PI / 2;
+      mesh.position.set(x, mesh === line ? 0.006 : 0.01, z);
+      scene.add(mesh);
+    }
+    flows.push({ texture, phase: pick(), speed: 0.06 + pick() * 0.05 });
+  }
+
   // ---- A few flat chips further out, so the board is not bare ----
+  const pale = solid(0xd3e0fa, { roughness: 0.6 });
   for (const [x, z] of [[-21, -5], [21, -5], [-21, 5], [21, 5]]) {
-    scene.add(box(2.4, 0.06, 1.6, M.steel, x, 0.03, z), box(1.8, 0.2, 1.8, M.chip, x, 0.1, z));
+    scene.add(box(2.4, 0.06, 1.6, pale, x, 0.03, z), box(1.8, 0.2, 1.8, pale, x, 0.1, z));
   }
 
   // An outline on the board that lights up under the part the page is talking about.
   const rings = [DEVICE, PHONE, SERVER].map((part) => {
     const outer = roundedRect(part.w + 1.24, part.d + 1.24, 0.2);
     outer.holes.push(roundedRect(part.w + 1.08, part.d + 1.08, 0.14));
-    const ring = new THREE.Mesh(new THREE.ShapeGeometry(outer), new THREE.MeshBasicMaterial({ color: 0xffd68a, transparent: true, opacity: 0 }));
+    const ring = new THREE.Mesh(new THREE.ShapeGeometry(outer), new THREE.MeshBasicMaterial({ color: 0x1f5ff0, transparent: true, opacity: 0 }));
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(part.x, 0.015, part.z);
     scene.add(ring);
@@ -331,7 +354,7 @@ async function start() {
   // ---- The device: a small module soldered flat to the board by its edge pads ----
   const device = new THREE.Group();
   device.position.set(DEVICE.x, 0, DEVICE.z);
-  device.add(box(DEVICE.w, 0.14, DEVICE.d, solid(0x0c6f86, { roughness: 0.45, metalness: 0.2 }), 0, 0.07, 0));
+  device.add(box(DEVICE.w, 0.14, DEVICE.d, solid(0x1f63d8, { roughness: 0.45, metalness: 0.2 }), 0, 0.07, 0));
   const pads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.03, 0.2), M.gold, 30);
   const spot = new THREE.Object3D();
   for (let i = 0; i < 30; i++) {
@@ -341,7 +364,7 @@ async function start() {
   }
   device.add(pads);
   device.add(box(1.4, 0.26, 1.9, M.steel, 0, 0.27, -1.55));                // the radio, under its shield
-  device.add(box(2.0, 0.02, 0.5, solid(0x083f52), 0, 0.15, -2.9));         // antenna keep-out
+  device.add(box(2.0, 0.02, 0.5, solid(0x1a4fb0), 0, 0.15, -2.9));         // antenna keep-out
   device.add(box(1.0, 0.3, 0.9, M.steel, 0, 0.29, 2.8));                   // USB socket
   device.add(box(0.8, 0.12, 0.8, M.chip, 0, 0.2, 0.4));                    // the processor
   device.add(box(0.42, 0.08, 0.42, M.chip, -0.45, 0.18, 1.55));            // motion sensor
