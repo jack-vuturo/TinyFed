@@ -1,6 +1,6 @@
 // The landing page's background: one circuit board with a TinyML device, a
 // phone and a server lying flat on it in a row, wired together. The board is
-// white with blue copper. Everything is
+// white with grey copper, so the blue parts and their wiring stand out. Everything is
 // square to everything else, and the camera only ever looks straight down the
 // board, never across it at an angle. The camera moves between them as the
 // page scrolls past each [data-stop] element, in page order:
@@ -33,16 +33,16 @@ const WIDE = [
 ];
 // On a tall screen the row cannot fit side to side, so the overview looks along it.
 const TALL = [
-  { p: [-31, 26, 0], t: [-1, 0, 0], o: [0, -0.25] },
+  { p: [-35, 30, 0], t: [-2, 0, 0], o: [0, -0.3] },
   { p: [DEVICE.x, 13, 10], t: [DEVICE.x, 0, 0], o: [0, 0.2] },
   { p: [PHONE.x, 19, 12], t: [PHONE.x, 0, 0.3], o: [0, 0.19] },
   { p: [SERVER.x, 19, 12.5], t: [SERVER.x, 0, 0.4], o: [0, 0.19] },
-  { p: [31, 26, 0], t: [1, 0, 0], o: [0, -0.22] },
+  { p: [35, 30, 0], t: [2, 0, 0], o: [0, -0.28] },
 ];
 
 const BLUE = {
-  sky: 0xf2f6ff, mask: '#f4f7ff', copper: '#a9c4f5', via: '#6f9bf0', ink: 'rgba(29, 78, 196, 0.9)', line: 0x9fbdf5,
-  gold: 0xe9c46a, out: '24, 84, 240', back: '0, 168, 255', quiet: '70, 130, 245',
+  sky: 0xf5f6f8, mask: '#f8f9fa', copper: '#d3d7de', via: '#b3b9c4', ink: 'rgba(17, 17, 17, 0.88)', line: 0x9fbdf5,
+  gold: 0xe9c46a, out: '24, 84, 240', back: '0, 168, 255', quiet: '120, 128, 142',
 };
 
 // A small seeded random source, so the board looks the same on every visit.
@@ -82,7 +82,7 @@ async function start() {
   scene.fog = new THREE.Fog(BLUE.sky, 30, 66);
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 200);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xdfe9ff, 2.3));
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xe6e8ec, 2.3));
   const sun = new THREE.DirectionalLight(0xffffff, 1.5);
   sun.position.set(-9, 22, 13);
   sun.castShadow = true;
@@ -91,7 +91,7 @@ async function start() {
   sun.shadow.bias = -0.0004;
   sun.shadow.radius = 5;
   scene.add(sun);
-  const rim = new THREE.DirectionalLight(0x9cc2ff, 0.6);
+  const rim = new THREE.DirectionalLight(0xffffff, 0.5);
   rim.position.set(14, 8, -16);
   scene.add(rim);
 
@@ -189,17 +189,9 @@ async function start() {
     g.fillStyle = BLUE.mask;
     g.fillRect(0, 0, W, H);
     copper(g, random, 260, BOARD.w, BOARD.d, at, [[0, 0]]);
-    // Silkscreen: an outline and a name by each part, and the two links.
+    // Silkscreen: a name by each part, and the two links.
     g.lineJoin = 'miter';
     const ink = BLUE.ink;
-    const outline = (x, z, w, d) => {
-      const [cx, cy] = at(x - w / 2, z - d / 2);
-      g.strokeStyle = ink;
-      g.lineWidth = 5;
-      g.setLineDash([26, 14]);
-      g.strokeRect(cx, cy, w * PX, d * PX);
-      g.setLineDash([]);
-    };
     const print = (text, x, z, size = 58) => {
       const [cx, cy] = at(x, z);
       g.font = `500 ${size}px "JetBrains Mono", ui-monospace, monospace`;
@@ -211,10 +203,9 @@ async function start() {
       g.fillStyle = ink;
       g.fillText(text, cx, cy);
     };
-    for (const part of [DEVICE, PHONE, SERVER]) outline(part.x, part.z, part.w + 1, part.d + 1);
-    print('DEVICE', DEVICE.x, DEVICE.d / 2 + 1.4);
-    print('PHONE', PHONE.x, PHONE.d / 2 + 1.4);
-    print('SERVER', SERVER.x, SERVER.d / 2 + 1.4);
+    print('DEVICE', DEVICE.x, DEVICE.d / 2 + 1.1);
+    print('PHONE', PHONE.x, PHONE.d / 2 + 1.1);
+    print('SERVER', SERVER.x, SERVER.d / 2 + 1.1);
     print('BLUETOOTH LE', (DEVICE.x + PHONE.x) / 2 - 0.5, 1.6, 40);
     print('HTTPS', (PHONE.x + SERVER.x) / 2 - 0.6, 1.9, 40);
     print('TINYFED R1', -21, 7.5, 40);
@@ -312,7 +303,7 @@ async function start() {
 
   // ---- The rest of the board is live too, only quieter: faint light on lines
   // running across and along it, away from the three parts ----
-  const quiet = new THREE.MeshBasicMaterial({ color: 0xbdd2f8 });
+  const quiet = new THREE.MeshBasicMaterial({ color: 0xcdd2da });
   const pick = seeded(11);
   for (let i = 0; i < 46; i++) {
     const across = i % 2 === 0;
@@ -335,15 +326,15 @@ async function start() {
   }
 
   // ---- A few flat chips further out, so the board is not bare ----
-  const pale = solid(0xd3e0fa, { roughness: 0.6 });
+  const pale = solid(0xdfe2e8, { roughness: 0.6 });
   for (const [x, z] of [[-21, -5], [21, -5], [-21, 5], [21, 5]]) {
     scene.add(box(2.4, 0.06, 1.6, pale, x, 0.03, z), box(1.8, 0.2, 1.8, pale, x, 0.1, z));
   }
 
   // An outline on the board that lights up under the part the page is talking about.
   const rings = [DEVICE, PHONE, SERVER].map((part) => {
-    const outer = roundedRect(part.w + 1.24, part.d + 1.24, 0.2);
-    outer.holes.push(roundedRect(part.w + 1.08, part.d + 1.08, 0.14));
+    const outer = roundedRect(part.w + 0.9, part.d + 0.9, 0.2);
+    outer.holes.push(roundedRect(part.w + 0.78, part.d + 0.78, 0.14));
     const ring = new THREE.Mesh(new THREE.ShapeGeometry(outer), new THREE.MeshBasicMaterial({ color: 0x1f5ff0, transparent: true, opacity: 0 }));
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(part.x, 0.015, part.z);
@@ -526,6 +517,8 @@ async function start() {
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     keys = camera.aspect < 0.85 ? TALL : WIDE;
+    scene.fog.near = keys === TALL ? 52 : 30;   // the tall overview stands further off, so the haze starts later
+    scene.fog.far = keys === TALL ? 110 : 66;
     reach = keys === TALL ? clamp(0.5 / camera.aspect, 1, 1.15) : clamp(1.55 / camera.aspect, 1, 1.9);
     if (still) { aim(0); snap(); flow(0); draw(); }
   };
