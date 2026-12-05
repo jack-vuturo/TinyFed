@@ -178,8 +178,12 @@ class Site:
         return re.sub(r'(href|src)="/(?!/)', rf'\1="{self.base}/', page_html) if self.base else page_html
 
     def landing(self) -> str:
-        snippets = {p.stem: Markup(code_block(p.read_text(encoding="utf-8"), {"py": "python"}.get(p.suffix[1:], p.suffix[1:]), p.name))
-                    for p in sorted((HERE / "snippets").iterdir())}
+        # Each snippet is one file, cut into the landing page's steps at lines holding only "// ---" or "# ---".
+        snippets = {}
+        for path in sorted((HERE / "snippets").iterdir()):
+            language = {"py": "python"}.get(path.suffix[1:], path.suffix[1:])
+            parts = re.split(r"^(?://|#) ---[ \t]*\n", path.read_text(encoding="utf-8"), flags=re.M)
+            snippets[path.stem] = [Markup(code_block(part, language, path.name)) for part in parts]
         return self._rebase(self.env.get_template("landing.html").render(snippets=snippets, base=self.base))
 
     def page(self, slug: str) -> str | None:
