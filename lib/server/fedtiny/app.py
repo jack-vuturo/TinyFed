@@ -31,16 +31,31 @@ def _parse_metrics(raw) -> dict[str, float]:
     return metrics
 
 
-def create_app(model: ModelDef, config: dict | None = None) -> Flask:
+def create_app(model: ModelDef, config: dict | None = None, *, home: str | None = None,
+               home_path: str = "/") -> Flask:
     """Build the server for one model.
 
     `model` supplies version 1 and the spec on first start; after that the
     database is the source of truth. Settings come from `FED_*` environment
-    variables, overridden by `config`.
+    variables, overridden by `config`. `home` is the path of an HTML file to
+    serve at `/` in place of the built-in dashboard, for an application that
+    wants its own front page; it can use the same `/api/status` the dashboard does.
+    `home_path` is where that front page (or the dashboard) is served. Anywhere
+    but `/` leaves `/` free for the application to add a route of its own.
     """
+    if not home_path.startswith("/"):
+        raise ValueError("home_path must start with /")
+    home_html = None
+    if home is not None:
+        with open(home, encoding="utf-8") as f:
+            home_html = f.read()
+
     app = Flask(__name__)
     app.config.update(
-        DATABASE=os.environ.get("FED_DATABASE", "fed.sqlite3"),
+        # A file path uses SQLite; a postgres:// URL uses Postgres (needed on hosts
+        # without a persistent disk, such as Vercel).
+        DATABASE=os.environ.get("FED_DATABASE") or os.environ.get("DATABASE_URL") or "fed.sqlite3",
+        DB_SCHEMA=os.environ.get("FED_DB_SCHEMA", ""),
         # Aggregate a round as soon as this many different clients have reported.
         MIN_CLIENTS=int(os.environ.get("FED_MIN_CLIENTS", "2")),
         MAX_SAMPLES_WEIGHT=int(os.environ.get("FED_MAX_SAMPLES_WEIGHT", "500")),
@@ -59,6 +74,7 @@ def create_app(model: ModelDef, config: dict | None = None) -> Flask:
         min_clients=app.config["MIN_CLIENTS"],
         max_samples_weight=app.config["MAX_SAMPLES_WEIGHT"],
         clip_norm=app.config["CLIP_NORM"],
+        schema=app.config["DB_SCHEMA"],
     )
     app.extensions["fed_store"] = store
 
@@ -69,8 +85,10 @@ def create_app(model: ModelDef, config: dict | None = None) -> Flask:
         header = request.headers.get("Authorization", "")
         return header[7:] if header.startswith("Bearer ") else ""
 
-    @app.get("/")
+    @app.get(home_path)
     def dashboard():
+        if home_html is not None:
+            return home_html  # served as it is, not as a template
         return render_template("dashboard.html")
 
     @app.get("/api/health")

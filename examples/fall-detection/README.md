@@ -1,6 +1,6 @@
-# Fall detection, built on FedTiny
+# Fall detection, built on TinyFed
 
-The reference application for the [FedTiny library](../../README.md): federated
+The reference application for the [TinyFed library](../../README.md): federated
 fall detection. An Arduino Nano 33 BLE Sense runs a small fall model
 on the board. When it feels a hard impact it scores the two seconds around it
 and tells the wearer's phone. The phone asks **"Did you fall?"**; the answer
@@ -16,11 +16,11 @@ its board.
  new weights over BLE <------- download new global model <--------- new version
 ```
 
-| Folder      | What this example adds                                             | What FedTiny does for it                                  |
+| Folder      | What this example adds                                             | What TinyFed does for it                                  |
 | ----------- | ------------------------------------------------------------------ | --------------------------------------------------------- |
 | `firmware/` | IMU sampling, impact trigger, the fall model's forward pass        | Bluetooth, event delivery, staged model updates           |
 | `mobile/`   | The app's screens, "Did you fall?" prompts, IMU decoding, storage  | Board link, server client, training rounds, TensorFlow.js trainer |
-| `server/`   | The model spec (`fall_model.py`) and a five-line `wsgi.py`         | Registry, FedAvg rounds, dashboard, API                   |
+| `server/`   | The model spec (`fall_model.py`), the website (`site.html`) and a short `wsgi.py`         | Registry, FedAvg rounds, API, SQLite or Postgres                   |
 
 Movement recordings never leave the phone. An update contains the model
 weights, the number of answers used, and four accuracy/loss numbers.
@@ -31,7 +31,7 @@ weights, the number of answers used, and four accuracy/loss numbers.
   "fall", and a board with no model asks about every impact of 2 g or more. The
   "No" answers teach it which impacts to stop asking about.
 - **Missed falls need the wearer.** The board reports every hard impact, including
-  ones it did not ask about. They are listed on the Events tab, where a missed
+  ones it did not ask about. They are listed under Activity on the home screen, where a missed
   fall can be marked. This is the only way the model learns it was too quiet.
 - **Updates are automatic.** A few seconds after an answer, the phone trains and
   sends an update. When enough phones have reported, the server publishes a new
@@ -42,8 +42,11 @@ weights, the number of answers used, and four accuracy/loss numbers.
 ```bash
 cd examples/fall-detection/server
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # installs lib/server from this repo
-.venv/bin/python wsgi.py            # http://<this-machine>:5000, dashboard at /
+.venv/bin/python wsgi.py            # http://<this-machine>:5000, example page at /example
 ```
+
+On a Mac, port 5000 is usually taken by AirPlay Receiver; use
+`.venv/bin/flask --app wsgi run --host 0.0.0.0 --port 5055` instead.
 
 For anything beyond a bench test run it under gunicorn behind HTTPS:
 `.venv/bin/gunicorn -b 0.0.0.0:5000 wsgi:app`.
@@ -57,17 +60,63 @@ delete the database file to apply a changed spec. The layer sizes are also
 compiled into the firmware (`fall_model.h`), so changing the architecture
 means reflashing boards. Weights update over Bluetooth.
 
+`/example` is this example's own page (`site.html`): how the sensor works, the
+live model, and an admin control that makes a new model version on demand
+(`FED_ADMIN_TOKEN`). From a checkout of this repository the same server also
+serves the TinyFed documentation at `/` and `/docs`, rendered from the
+[`website`](../../website) folder; without that folder, `/` redirects to
+`/example`.
+
+By default everything is kept in one SQLite file (`FED_DATABASE`, `fed.sqlite3`).
+Hosts with no disk of their own, such as Vercel, need Postgres instead: set
+`DATABASE_URL` (or `FED_DATABASE`) to a `postgresql://` URL, and optionally
+`FED_DB_SCHEMA` to keep the tables in their own schema.
+
 Tests: `.venv/bin/python -m pytest`
 
 ## 2. Firmware
 
-First install the FedTiny device library: in the Arduino IDE choose **Sketch >
+One command does all of this section, from the repository's root:
+
+```bash
+./tinyfed flash            # Nano 33 BLE Sense Rev1
+./tinyfed flash --rev 2    # Rev2
+```
+
+It finds or downloads `arduino-cli`, installs the board package and the
+libraries, compiles the sketch against `lib/device` and uploads it. It has
+compiled this sketch for both board revisions; its upload step has not been
+tried on a real board yet.
+
+To do it by hand instead, install the TinyFed device library: in the Arduino IDE choose **Sketch >
 Include Library > Add .ZIP Library** and pick a zip of this repository's
 `lib/device` folder (or copy that folder to `Arduino/libraries/FedTiny`). Then
 open `firmware/FedTinyFall/FedTinyFall.ino` (keep `fall_model.h` beside it),
 install the **ArduinoBLE** library and the IMU library for your board (**Arduino_LSM9DS1** for Rev1; for Rev2 install
 **Arduino_BMI270_BMM150** and uncomment `NANO33_BLE_SENSE_REV2`), then upload.
-The board advertises as `FedTiny-XXXX`; the LED is on while a phone is connected.
+The board advertises as `FedTiny-XXXX`.
+
+**Pairing.** A sensor belongs to one phone. With no owner it is in pairing mode:
+the LED blinks once a second and the app lists it under "Find my sensor". The
+first phone to connect becomes the owner; after that the LED is steady while
+that phone is connected and off otherwise, and any other phone is refused. The
+link is not encrypted: pairing stops mix-ups between wearers, not a determined
+attacker.
+
+**The button.** Once the sensor is paired, one press of the board's button
+reports a fall event, so the phone asks "Did you fall?". The light flickers for
+3 seconds after a press; a second press in that time forgets the phone and
+returns to pairing mode, as "Forget this sensor" in the app's settings does.
+Leave about a second between the two presses: a quick double-tap starts the
+board's bootloader instead (press once more to leave it). Button events are
+shown in the app but never trained on.
+
+The board's only button is its reset button, so the sketch cannot tell how long
+it is held; it only sees that the board restarted. That is why re-pairing is a
+second press. The owner is kept in memory that survives a restart but not a loss
+of power, so unplugging the board also unpairs it. For a real press-and-hold,
+wire a push button between pin **D2** and **GND**: a short press reports a fall
+event and holding it for 2 seconds re-pairs.
 
 - The model is held in RAM. After a power cycle the board has no model and asks
   about every impact until the phone reconnects and uploads it again (automatic).
@@ -85,21 +134,28 @@ npm install               # also copies lib/phone from this repo; run again afte
 npx expo run:android      # or: npx expo run:ios   (or eas build --profile development)
 ```
 
-- **Board**: scan and connect to a `FedTiny-XXXX` board. The app remembers it
-  and reconnects by itself. "Use the demo board" simulates falls and bumps for
-  trying the app without hardware.
-- **Events**: pending "Did you fall?" prompts, and every impact the board
-  reported, where answers can be given or changed.
-- **Train**: enter the server address (for example `192.168.1.20:5000`). From
-  then on updates are sent automatically.
+- **Home** is the whole app on one screen: whether you are covered, a "Did you
+  fall?" prompt when the sensor asks, today's bumps, how learning is going, and
+  every bump the sensor reported, where answers can be given or changed.
+  "Find my sensor" lists sensors in pairing mode; the app remembers the one it
+  paired with and reconnects by itself. "Try it without a sensor" uses a
+  practice sensor that simulates falls and bumps. Practice answers stay on the
+  phone and are never trained on.
+- **Settings**: the sensor (disconnect, forget, raw signal), Sync now, and the
+  learning group. The app joins the group in `expo.extra.serverUrl` (app.json)
+  by itself; "Use a different group" takes another server address (for example
+  `192.168.1.20:5000`).
 
 Background behaviour:
 
 - **Android** runs a foreground service while a board is connected, which shows a
   permanent "Watching for falls" notification. Android requires this.
-- **iOS** uses the Bluetooth background mode. It stops if the app is force-quit
-  from the app switcher.
-- The notification has **Yes, I fell** and **No** buttons that answer without
+- **iOS** uses the Bluetooth background mode with state restoration: if iOS
+  closes the app to free memory, it keeps the sensor connection and starts the
+  app again in the background when the sensor sends something. The app then asks
+  the sensor to repeat its last event. It stops if the app is force-quit from
+  the app switcher, and after a phone restart until the app is opened once.
+- The notification has **Yes, I fell** and **No, I'm fine** buttons that answer without
   opening the app.
 
 Plain `http://` to a LAN address is enabled for bench use (Android cleartext,
@@ -126,10 +182,10 @@ npx tsx scripts/simulate.ts http://127.0.0.1:5000 4 8    # 4 simulated wearers, 
 gcc -std=c99 -O2 -o /tmp/ft_host ../firmware/test/host.c -lm
 npx tsx scripts/firmware-check.ts /tmp/ft_host            # firmware C code vs the phone's TypeScript
 npx tsx scripts/codec-check.ts                            # this app's packet decoding
-npx expo start --web                                      # the app in a browser, demo board only
+npx expo start --web                                      # the app in a browser, practice sensor only
 ```
 
-The demo board is FedTiny's in-memory device with this app's model on top, so
+The practice sensor is TinyFed's in-memory device with this app's model on top, so
 it goes through the same protocol code as a real board.
 
 `firmware-check` compiles the firmware's hardware-independent code on a PC and
@@ -137,7 +193,7 @@ confirms that the board's forward pass matches TensorFlow.js, that a model
 upload from the phone is accepted (and a corrupted one rejected), that event
 packets reassemble exactly, and that the impact trigger fires where expected.
 
-## What this app puts in FedTiny's fields
+## What this app puts in TinyFed's fields
 
 The protocol itself is in the [main README](../../README.md#bluetooth-protocol).
 The library leaves four fields to the application; this one fills them like so
@@ -149,7 +205,7 @@ The library leaves four fields to the application; this one fills them like so
 | Event payload | The 2-second window: 100 samples of `int16` ax, ay, az, gx, gy, gz (1,200 bytes, 68 packets) |
 | Event score and ask flag | P(fall) as 0-255; ask when it reaches the threshold, or always with no model |
 | Model config | One byte: the alert threshold as 0-255 |
-| Live stream | `uint16` sequence, then `int16` ax, ay, az, gx, gy, gz, at 50 Hz while the Board tab is open |
+| Live stream | `uint16` sequence, then `int16` ax, ay, az, gx, gy, gz, at 50 Hz while the app is showing movement |
 
 ## Limits worth knowing
 

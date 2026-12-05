@@ -160,4 +160,14 @@ static inline bool fall_detector_push(fall_detector_t *d, const int16_t sample[F
   return true;
 }
 
+/* Copies the most recent FALL_WINDOW samples, oldest first, without waiting for
+   an impact. Returns false until that many samples have been pushed. */
+static inline bool fall_detector_snapshot(const fall_detector_t *d, int16_t *window_out) {
+  if (d->seen < FALL_WINDOW) return false;
+  const size_t tail = (size_t)(FALL_WINDOW - d->head) * FALL_CHANNELS;
+  memcpy(window_out, d->ring + d->head * FALL_CHANNELS, tail * sizeof(int16_t));
+  memcpy(window_out + tail, d->ring, (size_t)d->head * FALL_CHANNELS * sizeof(int16_t));
+  return true;
+}
+
 #endif /* FALL_MODEL_H */

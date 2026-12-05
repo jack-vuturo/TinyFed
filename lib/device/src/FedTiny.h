@@ -25,6 +25,10 @@
   The phone (lib/phone) receives each event, gets it labelled, trains, and
   writes new weights back, which land in `model.weights` when complete.
 
+  Pairing is optional: call fed.enablePairing() before begin() and the device
+  belongs to the first phone that connects, refusing every other phone until
+  it is reset or its owner tells it to forget.
+
   Requires the ArduinoBLE library. One FedTinyDevice per sketch.
 */
 #ifndef FEDTINY_H
@@ -52,6 +56,43 @@ class FedTinyDevice {
      from the board's address. `appInfo` is up to 12 bytes the phone app reads on
      connect (sensor scales, sample rate, anything it needs to decode events).
      Returns false if the radio did not start. */
+  /* Call before begin() to make this device belong to one phone. With no owner
+     it is in pairing mode and says so in its advertisement; the first phone to
+     send its key becomes the owner. After that only that phone is served: any
+     other connection gets no data and is dropped after 5 seconds. A reset, or
+     the owner's "forget" command, puts it back in pairing mode. The owner, like
+     the model, lives in RAM; a sketch that keeps ownerKey() somewhere that
+     survives a restart can pass it back here to stay with the same phone. */
+  void enablePairing(const uint8_t *ownerKey = nullptr) {
+    pairingEnabled_ = true;
+    fedtiny_pairing_init(&pairing_);
+    if (ownerKey) fedtiny_pairing_restore(&pairing_, ownerKey);
+  }
+
+  /* The owner's 8-byte key, or nullptr while no phone owns this device. */
+  const uint8_t *ownerKey() const { return pairingEnabled_ && pairing_.claimed ? pairing_.key : nullptr; }
+
+  /* Forget the owner from the device's side (a button, say): drops the phone if
+     one is connected and goes back to pairing mode. */
+  void forgetOwner() {
+    if (!pairingEnabled_ || !pairing_.claimed) return;
+    fedtiny_pairing_init(&pairing_);
+    writeInfo();
+    if (BLE.connected()) dropLink_ = true;  // advertising restarts in poll()
+    else advertise();
+    if (onPairing_) onPairing_(false);
+  }
+
+  /* True while pairing is enabled and no phone owns this device. */
+  bool pairingMode() const { return pairingEnabled_ && !pairing_.claimed; }
+
+  /* True while a phone this device serves is connected: any phone without
+     pairing, the owner with it. */
+  bool ready() { return BLE.connected() && served(); }
+
+  /* Called when a phone claims the device (true) or it is forgotten (false). */
+  void onPairingChanged(void (*callback)(bool paired)) { onPairing_ = callback; }
+
   bool begin(const char *namePrefix, const uint8_t *appInfo = nullptr, uint8_t appInfoLen = 0) {
     if (eventBytes_ > FEDTINY_EVENT_MAX_BYTES) return false;
     if (!BLE.begin()) return false;
@@ -76,7 +117,7 @@ class FedTinyDevice {
     controlChar_.setEventHandler(BLEWritten, onControlWritten);
     BLE.setEventHandler(BLEDisconnected, onDisconnected);
     writeInfo();
-    return BLE.advertise();
+    return advertise();
   }
 
   /* Call every pass of loop(): services Bluetooth and sends a few packets of a
@@ -84,7 +125,8 @@ class FedTinyDevice {
      holding up the sketch. */
   void poll() {
     BLE.poll();
-    if (nextPacket_ < 0 || !BLE.connected() || !eventChar_.subscribed()) return;
+    if (pairingEnabled_) managePairing();
+    if (nextPacket_ < 0 || !BLE.connected() || !served() || !eventChar_.subscribed()) return;
     const int total = fedtiny_event_packets(eventBytes_);
     for (int i = 0; i < packetsPerPoll_ && nextPacket_ < total; i++) {
       uint8_t packet[FEDTINY_PACKET_MAX];
@@ -138,7 +180,7 @@ class FedTinyDevice {
   /* ---- Live stream (optional, application-defined) ---- */
 
   /* True while a phone is listening; skip building packets otherwise. */
-  bool streamWanted() { return BLE.connected() && streamChar_.subscribed(); }
+  bool streamWanted() { return BLE.connected() && served() && streamChar_.subscribed(); }
   void stream(const uint8_t *data, size_t len) {
     streamChar_.writeValue(data, len > FEDTINY_PACKET_MAX ? FEDTINY_PACKET_MAX : len);
   }
@@ -157,12 +199,56 @@ class FedTinyDevice {
   void writeInfo() {
     uint8_t info[FEDTINY_PACKET_MAX];
     const size_t n = fedtiny_info(info, &model_, eventBytes_, appInfo_, appInfoLen_);
+    if (pairingEnabled_) info[FEDTINY_INFO_STATE] = fedtiny_pairing_state(&pairing_);
     infoChar_.writeValue(info, n);
+  }
+
+  bool served() const { return !pairingEnabled_ || pairing_.unlocked; }
+
+  // Phones scanning for a device to set up see whether this one is in pairing
+  // mode: manufacturer data "FT" + state.
+  bool advertise() {
+    if (pairingEnabled_) {
+      const uint8_t data[3] = {'F', 'T', fedtiny_pairing_state(&pairing_)};
+      BLE.stopAdvertise();
+      BLE.setManufacturerData(FEDTINY_ADV_COMPANY, data, sizeof(data));
+    }
+    return BLE.advertise();
+  }
+
+  // Drops phones that do not own this device, and keeps the advertisement current.
+  void managePairing() {
+    const bool connected = BLE.connected();
+    const uint32_t now = millis();
+    if (connected && !wasConnected_) connectedAtMs_ = now;
+    // Rebuilt once the link is down, so it always carries the current state.
+    if (!connected && wasConnected_) advertise();
+    wasConnected_ = connected;
+    if (connected && (dropLink_ || (!pairing_.unlocked && now - connectedAtMs_ > FEDTINY_UNLOCK_TIMEOUT_MS))) {
+      BLE.disconnect();
+    }
+    dropLink_ = false;
   }
 
   static void onControlWritten(BLEDevice, BLECharacteristic characteristic) {
     FedTinyDevice *self = instance();
     if (!self) return;
+    if (self->pairingEnabled_) {
+      const uint8_t *data = characteristic.value();
+      const int length = characteristic.valueLength();
+      if (length >= 1 && (data[0] == FEDTINY_CMD_PAIR || data[0] == FEDTINY_CMD_FORGET)) {
+        const bool wasClaimed = self->pairing_.claimed;
+        if (fedtiny_pairing_control(&self->pairing_, data, (size_t)length)) {
+          self->writeInfo();
+          if (self->pairing_.claimed != wasClaimed) {
+            if (!self->pairing_.claimed) self->dropLink_ = true;  // advertising restarts in poll()
+            if (self->onPairing_) self->onPairing_(self->pairing_.claimed);
+          }
+        }
+        return;
+      }
+      if (!self->pairing_.unlocked) return;  // not this device's phone
+    }
     const int result = fedtiny_control(&self->model_, characteristic.value(), characteristic.valueLength());
     if (result == FEDTINY_COMMITTED) {
       self->writeInfo();
@@ -175,6 +261,10 @@ class FedTinyDevice {
   static void onDisconnected(BLEDevice) {
     FedTinyDevice *self = instance();
     if (!self) return;
+    if (self->pairingEnabled_) {
+      fedtiny_pairing_disconnected(&self->pairing_);
+      self->writeInfo();
+    }
     fedtiny_upload_abort(&self->model_);                // abandon a half-sent model
     if (self->nextPacket_ >= 0) self->nextPacket_ = 0;  // an interrupted event starts over
   }
@@ -189,6 +279,13 @@ class FedTinyDevice {
   uint8_t appInfoLen_ = 0;
   char name_[16] = "";
   void (*onModel_)(const fedtiny_model_t &) = nullptr;
+
+  fedtiny_pairing_t pairing_;  // which phone owns this device
+  bool pairingEnabled_ = false;
+  void (*onPairing_)(bool) = nullptr;
+  uint32_t connectedAtMs_ = 0;
+  bool wasConnected_ = false;
+  bool dropLink_ = false;  // set in a BLE callback, acted on in poll()
 
   uint8_t eventId_ = 0, eventScore_ = 0, eventFlags_ = 0;
   uint16_t eventModelVersion_ = 0;

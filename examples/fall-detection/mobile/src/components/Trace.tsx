@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Line, Polyline } from 'react-native-svg';
 
 import { stream } from '../lib/core';
-import { accelColors, c, gyroColors } from '../lib/theme';
+import { accelColors, c, font, gyroColors } from '../lib/theme';
 
 const POINTS = 150; // 3 s at 50 Hz
 const W = 300;
@@ -24,7 +24,7 @@ function Row({ data, first, range, colors, label }: {
   return (
     <View style={styles.row}>
       <Svg width="100%" height={ROW} viewBox={`0 0 ${W} ${ROW}`} preserveAspectRatio="none">
-        <Line x1={0} x2={W} y1={ROW / 2} y2={ROW / 2} stroke={c.rule} strokeWidth={1} />
+        <Line x1={0} x2={W} y1={ROW / 2} y2={ROW / 2} stroke={c.line} strokeWidth={1} />
         {data &&
           colors.map((color, i) => (
             <Polyline key={i} points={path(data, first + i, range)} fill="none" stroke={color} strokeWidth={1.5} />
@@ -46,22 +46,22 @@ export function Trace({ active }: { active: boolean }) {
   }, [active]);
 
   return (
-    <View style={styles.box} accessibilityLabel="Live motion signal">
+    <View style={styles.box} accessibilityLabel="Raw movement signal">
       <Row data={data} first={0} range={2.5} colors={accelColors} label="Acceleration, ±2.5 g" />
       <View style={styles.divider} />
       <Row data={data} first={3} range={350} colors={gyroColors} label="Rotation, ±350 °/s" />
-      {!data && <Text style={styles.empty}>{active ? 'Waiting for the first samples' : 'No board connected'}</Text>}
+      {!data && <Text style={styles.empty}>{active ? 'Waiting for the first samples' : 'No sensor connected'}</Text>}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  box: { backgroundColor: c.sheet, borderRadius: 10, borderWidth: 1, borderColor: c.rule, overflow: 'hidden' },
+  box: { backgroundColor: c.white, marginTop: 12, borderRadius: 14, borderWidth: 1, borderColor: c.line, overflow: 'hidden' },
   row: { paddingTop: 6, paddingBottom: 4 },
-  label: { fontSize: 12, color: c.soft, paddingHorizontal: 10 },
-  divider: { height: 1, backgroundColor: c.rule },
+  label: { fontFamily: font.regular, fontSize: 14, color: c.mute, paddingHorizontal: 10 },
+  divider: { height: 1, backgroundColor: c.line },
   empty: {
     position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, textAlign: 'center', textAlignVertical: 'center',
-    lineHeight: 150, color: c.soft, fontSize: 15,
+    lineHeight: 150, color: c.mute, fontSize: 16, fontFamily: font.regular,
   },
 });

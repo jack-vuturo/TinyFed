@@ -19,7 +19,7 @@ Notifications.setNotificationHandler({
 /**
  * Sets up the "Did you fall?" notification with Yes / No buttons. The buttons
  * answer without opening the app; tapping the notification itself opens the
- * Events tab, where the same question is waiting.
+ * app, where the same question is waiting.
  */
 export async function initNotifications(onAnswer: (eventId: string, fell: boolean) => void) {
   Notifications.addNotificationResponseReceivedListener((response) => {
@@ -39,11 +39,11 @@ export async function initNotifications(onAnswer: (eventId: string, fell: boolea
     }
     await Notifications.setNotificationCategoryAsync(CATEGORY, [
       { identifier: YES, buttonTitle: 'Yes, I fell', options: { opensAppToForeground: false } },
-      { identifier: NO, buttonTitle: 'No', options: { opensAppToForeground: false } },
+      { identifier: NO, buttonTitle: "No, I'm fine", options: { opensAppToForeground: false } },
     ]);
     await Notifications.requestPermissionsAsync();
   } catch {
-    // Without permission the prompts still appear in the Events tab.
+    // Without permission the prompts still appear in the app.
   }
 }
 
@@ -53,7 +53,7 @@ export async function askDidYouFall(eventId: string, at: number) {
     identifier: eventId,
     content: {
       title: 'Did you fall?',
-      body: `Your board felt a hard impact at ${time}.`,
+      body: `Your sensor felt a hard bump at ${time}.`,
       categoryIdentifier: CATEGORY,
       data: { eventId },
       sound: true,

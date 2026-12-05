@@ -1,0 +1,10 @@
+# The site (app.py) needs only website/, lib/server and the example's server.
+examples/fall-detection/mobile
+examples/fall-detection/firmware
+examples/minimal
+lib/phone
+lib/device
+cli
+.github
+**/tests
+**/test

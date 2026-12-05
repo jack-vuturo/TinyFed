@@ -1,4 +1,6 @@
-# FedTiny
+# TinyFed
+
+**[Website and documentation](https://tinyfed.vercel.app)** · [Quickstart](https://tinyfed.vercel.app/docs/quickstart) · [Live example](https://tinyfed.vercel.app/example)
 
 A library for federated learning on TinyML devices that reach the world through
 a phone. It manages the two connections such a system needs, and nothing about
@@ -21,6 +23,31 @@ Raw data stays on the phone. The library treats the model as a flat array of
 float32 weights and an event as a block of bytes, so it works for any model that
 fits on the device, with any sensor.
 
+The code spells the name `fedtiny`: the Python package, `@fedtiny/phone`,
+`FedTiny.h` and the `FedTiny-XXXX` Bluetooth name are all TinyFed.
+
+**Documentation:** the [`website`](website) folder is the documentation site,
+with a quickstart, a guide to each part, the HTTP API and the Bluetooth
+protocol. The fall-detection example's server serves it at `/`, beside the
+example's own page at `/example`. To read it locally:
+
+```bash
+pip install -r requirements.txt
+flask --app app run --port 5055        # http://127.0.0.1:5055
+```
+
+**Flash a board with one command.** `./tinyfed flash` sets up an Arduino Nano
+33 BLE Sense from nothing: it finds or downloads `arduino-cli`, installs the
+board package and libraries, compiles the fall-detection sketch against
+`lib/device` and uploads it. It needs only Python 3.
+
+```bash
+./tinyfed flash                 # the fall-detection sensor, Rev1 board
+./tinyfed flash --rev 2         # Nano 33 BLE Sense Rev2
+./tinyfed flash minimal         # the minimal example's sketch
+./tinyfed doctor                # what is installed, which boards are plugged in
+```
+
 | Folder | What it is |
 | ------ | ---------- |
 | [`lib/device`](lib/device) | Arduino library (C99 core + ArduinoBLE wrapper): event delivery, staged model updates |
@@ -28,6 +55,8 @@ fits on the device, with any sensor.
 | [`lib/server`](lib/server) | Python package `fedtiny`: Flask server with model registry, FedAvg rounds, dashboard |
 | [`examples/fall-detection`](examples/fall-detection) | The full reference app: wrist-worn fall detector, Expo phone app, server |
 | [`examples/minimal`](examples/minimal) | The smallest possible use of all three parts, about 150 lines in total |
+| [`website`](website) | The documentation site: Markdown pages and the small Python package that renders them |
+| [`cli`](cli) | `tinyfed`, the command that sets up and flashes a board |
 
 ## What you write, and what the library does
 
@@ -116,12 +145,16 @@ points add them:
 
 - `@fedtiny/phone/ble-plx`: a `Transport` for
   [react-native-ble-plx](https://github.com/dotintent/react-native-ble-plx).
-  For another BLE stack, implement the four-method `Gatt` interface and pass it
+  For another BLE stack, implement the three-method `Gatt` interface and pass it
   to `openLink`.
 - `@fedtiny/phone/tfjs`: `classifierTrainer(samples)`, a ready-made `train`
   function for layer-spec classifiers in TensorFlow.js.
 
-`SimulatedDevice` is a FedTiny device in memory that speaks the real protocol,
+On iOS, pass `createBleTransport({ restoreStateIdentifier })` to keep the device
+connection when iOS closes the app in the background; the app is started again
+when the device sends something, and the last event is requested again.
+
+`SimulatedDevice` is a TinyFed device in memory that speaks the real protocol,
 for demo modes and tests without hardware.
 
 To use it in an app in this repository, depend on
@@ -154,9 +187,10 @@ void loop() {
 }
 ```
 
-Install `lib/device` as an Arduino library (**Sketch > Include Library > Add
-.ZIP Library** with a zip of the folder, or copy it to
-`Arduino/libraries/FedTiny`), along with **ArduinoBLE**. New weights land in
+`./tinyfed flash <your sketch folder>` compiles a sketch against `lib/device`
+and uploads it. To use the Arduino IDE instead, install `lib/device` as a
+library (**Sketch > Include Library > Add .ZIP Library** with a zip of the
+folder, or copy it to `Arduino/libraries/FedTiny`), along with **ArduinoBLE**. New weights land in
 `model.weights` once a complete, checksummed upload has arrived;
 `model.version` is 0 until then. `fedtiny_core.h` is plain C99 with no Arduino
 dependency, for other BLE stacks and for testing on a PC.
@@ -173,12 +207,21 @@ little-endian; every packet fits the default 23-byte MTU.
 | Characteristic | Properties | Payload |
 | -------------- | ---------- | ------- |
 | `fed10001-...` | notify | Live stream: application-defined, up to 20 bytes per packet |
-| `fed10002-...` | read   | Info: `u8` protocol, `u8` reserved, `u16` model version, `u16` weight count, `u16` event bytes, then up to 12 application bytes |
+| `fed10002-...` | read   | Info: `u8` protocol, `u8` pairing state (0 = no pairing; else bit 2 set, bit 0 pairing mode, bit 1 this phone unlocked), `u16` model version, `u16` weight count, `u16` event bytes, then up to 12 application bytes |
 | `fed10003-...` | notify | Event packets: `u8` event id, `u8` index, payload. Index 0: `u16` model version, `u8` score, `u8` flags (bit 0 = ask for a label), `u16` payload bytes, `u16` age in seconds. Others: the payload, 18 bytes each |
-| `fed10004-...` | write  | `0x01` begin (`u16` version, `u16` count, 0-15 application config bytes), `0x02` data (`u16` index, 1-4 `float32`), `0x03` commit (`u32` byte sum), `0x04` resend last event |
+| `fed10004-...` | write  | `0x01` begin (`u16` version, `u16` count, 0-15 application config bytes), `0x02` data (`u16` index, 1-4 `float32`), `0x03` commit (`u32` byte sum), `0x04` resend last event, `0x05` pair (8-byte phone key), `0x06` forget the phone |
 
 A model upload is staged on the device and replaces the running model only when
 every weight has arrived and the checksum matches.
+
+**Pairing** is optional (`fed.enablePairing()` on the device, a `key` when the
+phone connects). A device that uses it belongs to one phone. With no owner it is
+in pairing mode and advertises manufacturer data `FT` plus its state; the first
+phone to send a key becomes the owner. After that only a phone presenting the
+same key is served, and any other connection gets no data and is dropped after
+5 seconds. A reset, or the owner's forget command, returns it to pairing mode.
+The owner is kept in RAM, like the model, and the link is not encrypted: pairing
+stops mix-ups between devices, not a determined attacker.
 
 ## Checks that run without phones or boards
 
@@ -193,6 +236,9 @@ npx tsx scripts/device-check.ts /tmp/fedtiny_host                    # device C 
 
 (cd ../../examples/minimal && python server.py &)                    # all three parts, end to end
 npx tsx ../../examples/minimal/phone.ts http://127.0.0.1:5001
+
+cd ../.. && python -m pytest cli                                     # the flash command, with a stand-in arduino-cli
+python -m website.build /tmp/tinyfed-site                            # every docs page renders
 ```
 
 The fall-detection example has its own, including a simulation of several
@@ -202,7 +248,8 @@ wearers: see [its README](examples/fall-detection/README.md).
 
 - **Tested in simulation only.** The firmware logic is checked on a PC against
   the phone code and the app runs against a simulated device, but nothing here
-  has been run on a physical board and phone yet.
+  has been run on a physical board and phone yet. `./tinyfed flash` compiles
+  both sketches, and its upload step has not been tried on a real board.
 - **One model per server**, and every device on a server must have the same
   weight count.
 - **Trust.** The server trusts registered phones. Clipping and the sample cap

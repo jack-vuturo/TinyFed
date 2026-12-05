@@ -1,4 +1,10 @@
-# The FedTiny server library from this repository, plus a production server.
+# The TinyFed server library from this repository, plus a production server.
 -e ../../../lib/server
+# Only needed when the database is Postgres (DATABASE_URL), as on hosts with no disk.
+psycopg[binary]>=3.2,<4
 gunicorn>=23
 pytest>=8
+# For the documentation site, which this server also serves at / when it runs
+# from a checkout of the repository. Without these, / redirects to /example.
+Markdown>=3.6,<4
+Pygments>=2.18,<3

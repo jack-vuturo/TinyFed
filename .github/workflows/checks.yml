@@ -92,6 +92,28 @@ jobs:
           sleep 3
           cd examples/fall-detection/mobile && npx tsx scripts/simulate.ts http://127.0.0.1:5000 3 2
 
+  site-and-cli:
+    # The documentation site renders with no broken links, and the flash
+    # command behaves against a stand-in arduino-cli.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Flash command
+        run: |
+          pip install pytest
+          python -m pytest -q cli
+
+      - name: Documentation site
+        run: |
+          pip install -r requirements.txt
+          python -m website.build "$RUNNER_TEMP/site"
+          python -m website.check
+
   sketches:
     # Compiles the Arduino sketches for the Nano 33 BLE against the device library.
     runs-on: ubuntu-latest

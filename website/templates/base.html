@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en" data-base="{{ base }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}TinyFed{% endblock %}</title>
+<meta name="description" content="{% block description %}TinyFed is an open-source library for federated learning on TinyML devices that reach the world through a phone.{% endblock %}">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Poppins:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/site.css">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <div class="topbar-inner">
+    {% block menu_button %}{% endblock %}
+    <a class="wordmark" href="/" aria-label="TinyFed home">
+      <span>TinyFed</span>{% block wordmark_suffix %}{% endblock %}
+    </a>
+    <nav class="topnav" aria-label="Site">
+      <a href="/docs"{% if self.body_class() == 'docs' %} aria-current="true"{% endif %}>Docs</a>
+      <a href="/docs/quickstart" class="wide-only">Quickstart</a>
+      <a href="/example">Example</a>
+    </nav>
+    <button class="search-button" type="button" data-open-search aria-label="Search the docs">
+      {{ icon("search", 18) }}<span>Search</span><kbd>/</kbd>
+    </button>
+    <a class="github" href="{{ repo }}" aria-label="TinyFed on GitHub">{{ icon("brand-github", 20) }}<span>GitHub</span></a>
+  </div>
+</header>
+
+{% block body %}{% endblock %}
+
+<footer class="footer">
+  <div class="footer-inner">
+    <div>
+      <strong>TinyFed</strong>
+      <p>Federated learning for TinyML devices. Class project by Jack and Gail. <a href="/docs/limits">Tested in simulation only</a>.</p>
+    </div>
+    <nav aria-label="Footer">
+      <a href="/docs">Docs</a>
+      <a href="/docs/quickstart">Quickstart</a>
+      <a href="/example">Fall-detection example</a>
+      <a href="{{ repo }}">GitHub</a>
+    </nav>
+  </div>
+</footer>
+
+<dialog class="search" id="search" aria-label="Search the docs">
+  <form method="dialog" class="search-box">
+    {{ icon("search", 20) }}
+    <input id="search-input" type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-controls="search-results">
+    <button class="search-close" aria-label="Close search">Esc</button>
+  </form>
+  <ul id="search-results" class="search-results" role="listbox"></ul>
+  <p class="search-empty" id="search-empty">Type to search every page: try <em>pairing</em>, <em>409</em> or <em>uploadModel</em>.</p>
+</dialog>
+<script src="/assets/site.js" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

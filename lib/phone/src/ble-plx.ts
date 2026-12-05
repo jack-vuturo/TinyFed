@@ -3,15 +3,38 @@
  * connecting (and waiting to reconnect), and the GATT plumbing for `openLink`.
  */
 import { PermissionsAndroid, Platform } from 'react-native';
-import { BleManager, State } from 'react-native-ble-plx';
+import { BleErrorCode, BleManager, State } from 'react-native-ble-plx';
 
 import { base64ToBytes, bytesToBase64 } from './base64';
 import { Gatt, LinkOptions, openLink } from './link';
-import { SERVICE_UUID } from './protocol';
+import { SERVICE_UUID, advertisedPairing } from './protocol';
 import { Transport } from './transport';
 
+// iOS closes background apps when it needs memory. With a restore identifier it
+// keeps the device connection alive on the app's behalf and starts the app
+// again, in the background, when the device sends something. The devices it
+// handed back are remembered here so connect() can pick the link up where it was.
+const restored = new Set<string>();
+let restoreIdentifier: string | undefined;
 let manager: BleManager | null = null;
-const ble = () => (manager ??= new BleManager());
+const ble = () =>
+  (manager ??= new BleManager(
+    restoreIdentifier
+      ? {
+          restoreStateIdentifier: restoreIdentifier,
+          restoreStateFunction: (state) => state?.connectedPeripherals.forEach((device) => restored.add(device.id)),
+        }
+      : undefined,
+  ));
+
+export type BleTransportOptions = LinkOptions & {
+  /**
+   * iOS only: keep the connection when iOS closes the app in the background and
+   * relaunch the app when the device sends something. Any stable string. Needs
+   * the Bluetooth background mode.
+   */
+  restoreStateIdentifier?: string;
+};
 
 async function ensurePermissions(): Promise<string | null> {
   if (Platform.OS !== 'android') return null;
@@ -50,7 +73,8 @@ function waitForPoweredOn(): Promise<string | null> {
   });
 }
 
-export function createBleTransport(options: LinkOptions = {}): Transport {
+export function createBleTransport({ restoreStateIdentifier, ...options }: BleTransportOptions = {}): Transport {
+  restoreIdentifier ??= restoreStateIdentifier;
   return {
     available: true,
 
@@ -64,7 +88,12 @@ export function createBleTransport(options: LinkOptions = {}): Transport {
         ble().startDeviceScan([SERVICE_UUID], null, (error, device) => {
           if (error) return onError(error.message);
           if (device) {
-            onFound({ id: device.id, name: device.localName ?? device.name ?? 'Unnamed device', rssi: device.rssi });
+            onFound({
+              id: device.id,
+              name: device.localName ?? device.name ?? 'Unnamed device',
+              rssi: device.rssi,
+              pairing: advertisedPairing(device.manufacturerData ? base64ToBytes(device.manufacturerData) : null),
+            });
           }
         });
       })().catch((e) => onError(String(e?.message ?? e)));
@@ -80,11 +109,19 @@ export function createBleTransport(options: LinkOptions = {}): Transport {
 
     async connect(deviceId, { onEvent, onDisconnect }, connectOptions) {
       await ble().stopDeviceScan();
+      // A link that outlived the app (see `restored`) is still open. The packets
+      // that woke the app arrived before anything was listening, so once we are
+      // listening the device is asked to send its last event again.
+      const resumed = restored.delete(deviceId) || (await ble().isDeviceConnected(deviceId).catch(() => false));
       // Waiting mode has no timeout: the phone connects whenever the device is back in range.
-      const device = await ble().connectToDevice(
-        deviceId,
-        connectOptions?.wait ? { autoConnect: Platform.OS === 'android' } : { timeout: 10000 },
-      );
+      const device = await ble()
+        .connectToDevice(deviceId, connectOptions?.wait ? { autoConnect: Platform.OS === 'android' } : { timeout: 10000 })
+        .catch(async (e) => {
+          // Already connected is what we wanted; fetch the open link instead.
+          const [open] = e?.errorCode === BleErrorCode.DeviceAlreadyConnected ? await ble().devices([deviceId]) : [];
+          if (!open) throw e;
+          return open;
+        });
       try {
         await device.discoverAllServicesAndCharacteristics();
         const gatt: Gatt = {
@@ -103,7 +140,8 @@ export function createBleTransport(options: LinkOptions = {}): Transport {
             return () => subscription.remove();
           },
         };
-        const link = await openLink(gatt, onEvent, options);
+        const link = await openLink(gatt, onEvent, { ...options, key: connectOptions?.key });
+        if (resumed) link.resend().catch(() => {});
 
         let closing = false;
         const lost = device.onDisconnected((error) => {
@@ -116,6 +154,8 @@ export function createBleTransport(options: LinkOptions = {}): Transport {
           info: link.info,
           setStream: link.setStream,
           uploadModel: link.uploadModel,
+          resend: link.resend,
+          forget: link.forget,
           disconnect: async () => {
             closing = true;
             link.close();

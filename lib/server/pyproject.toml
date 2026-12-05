@@ -11,6 +11,7 @@ dependencies = ["Flask>=3.1,<4", "flask-cors>=6,<7", "numpy>=2,<3"]
 
 [project.optional-dependencies]
 serve = ["gunicorn>=23"]
+postgres = ["psycopg[binary]>=3.2,<4"]
 test = ["pytest>=8"]
 
 [tool.setuptools]

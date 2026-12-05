@@ -54,6 +54,8 @@ export const demoTransport: Transport & {
     return {
       info: link.info,
       uploadModel: link.uploadModel,
+      resend: link.resend,
+      forget: link.forget,
       setStream: (onData) => {
         stopTimer();
         link.setStream(onData);

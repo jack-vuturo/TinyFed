@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}TinyFed · Federated learning for TinyML devices{% endblock %}
+{% block body_class %}landing{% endblock %}
+{% block body %}
+{# The board behind everything. scene.js draws it and moves the camera as the page scrolls. #}
+<div class="scene" aria-hidden="true"><canvas id="scene"></canvas></div>
+
+<main id="main">
+  <section class="hero" data-stop>
+    <h1>Focus on the model, not the handoffs</h1>
+    <p class="hero-sub">Federated learning for TinyML devices. Bluetooth, uploads and averaging handled.</p>
+    <div class="actions">
+      <a class="button" href="/docs/quickstart">Get started {{ icon("arrow-right", 18, "nudge") }}</a>
+      <a class="button glass" href="{{ repo }}">{{ icon("brand-github", 18) }} GitHub</a>
+    </div>
+    <a class="hero-new" href="/docs/flash"><code>./tinyfed flash</code> One-command board setup {{ icon("arrow-right", 16, "nudge") }}</a>
+  </section>
+
+  <section class="stop" id="device">
+    <article class="panel" data-stop>
+      <header>{{ icon("cpu", 22) }}<h2>Inference on the device</h2><code>lib/device</code></header>
+      <ol class="walk">
+        <li><div><h3>Add the library</h3><p>Include FedTiny and set aside room for the model's weights.</p></div>{{ snippets.device[0] }}</li>
+        <li><div><h3>Define an event</h3><p>An event is the bytes your sensor records when something happens. Choose its size and name the device.</p></div>{{ snippets.device[1] }}</li>
+        <li><div><h3>Write your loop</h3><p>Run your model on each event and send the score. Flag the ones worth a question to the user.</p></div>{{ snippets.device[2] }}</li>
+      </ol>
+      <ul class="handled" aria-label="What TinyFed handles for you"><li>TinyFed handles</li><li>Bluetooth service</li><li>Chunked delivery</li><li>Offline queue</li><li>Safe model swap</li></ul>
+    </article>
+  </section>
+
+  <section class="stop" id="phone">
+    <article class="panel" data-stop>
+      <header>{{ icon("device-mobile", 22) }}<h2>Training on the phone</h2><code>@fedtiny/phone</code></header>
+      <ol class="walk">
+        <li><div><h3>Say what happens when an event arrives</h3><p>Events arrive whole, with the device's score. Show them, store them, or ask for a label.</p></div>{{ snippets.phone[0] }}</li>
+        <li><div><h3>Train the model on the phone</h3><p>One call per round. It downloads the weights, runs your training function on this phone's labelled events and uploads the result.</p></div>{{ snippets.phone[1] }}</li>
+        <li><div><h3>Send the new model to the device</h3><p>Fetch the averaged model and hand it over.</p></div>{{ snippets.phone[2] }}</li>
+      </ol>
+      <ul class="handled" aria-label="What TinyFed handles for you"><li>TinyFed handles</li><li>Scan, connect, reconnect</li><li>Event reassembly</li><li>Enrolment</li><li>Upload retry</li></ul>
+    </article>
+  </section>
+
+  <section class="stop" id="server">
+    <article class="panel" data-stop>
+      <header>{{ icon("server", 22) }}<h2>Averaging on the server</h2><code>fedtiny</code></header>
+      <ol class="walk">
+        <li><div><h3>Set the first weights</h3><p>Version 1 of the model, as one flat array of numbers.</p></div>{{ snippets.server[0] }}</li>
+        <li><div><h3>Describe the model</h3><p>A spec handed to every phone, holding whatever your training needs.</p></div>{{ snippets.server[1] }}</li>
+        <li><div><h3>Choose how rounds are averaged</h3><p>Say how many phones must report and how far one phone can pull the model. Each averaged round becomes the next version.</p></div>{{ snippets.server[2] }}</li>
+      </ol>
+      <ul class="handled" aria-label="What TinyFed handles for you"><li>TinyFed handles</li><li>Phone tokens</li><li>Update validation</li><li>Weighted FedAvg</li><li>Version history</li><li>Dashboard</li></ul>
+    </article>
+  </section>
+
+  <section class="finale" data-stop>
+    <h2>Let's get started</h2>
+    <p>A federated round in ten minutes. No board or phone needed.</p>
+    <div class="actions">
+      <a class="button" href="/docs/quickstart">Start the quickstart {{ icon("arrow-right", 18, "nudge") }}</a>
+      <a class="button glass" href="/docs">{{ icon("book", 18) }} Read the docs</a>
+    </div>
+    <p class="finale-more">
+      <a href="/example">Live fall-detection example {{ icon("arrow-up-right", 16, "nudge up") }}</a>
+      <a href="{{ repo }}">{{ icon("brand-github", 16) }} GitHub</a>
+    </p>
+  </section>
+</main>
+{% endblock %}
+{% block scripts %}<script type="module" src="/assets/scene.js"></script>{% endblock %}

@@ -11,7 +11,7 @@ export const STREAM_CHAR_UUID = 'fed10001-7a1c-4b6e-9d2f-1e5a3c0b8d41';
 export const INFO_CHAR_UUID = 'fed10002-7a1c-4b6e-9d2f-1e5a3c0b8d41';
 /** Notify. One event split over several packets. See `EventAssembler`. */
 export const EVENT_CHAR_UUID = 'fed10003-7a1c-4b6e-9d2f-1e5a3c0b8d41';
-/** Write. Model upload and "send the last event again". */
+/** Write. Model upload, "send the last event again", pair and forget. */
 export const CONTROL_CHAR_UUID = 'fed10004-7a1c-4b6e-9d2f-1e5a3c0b8d41';
 
 const INFO_HEADER = 8;
@@ -29,12 +29,14 @@ export type DeviceInfo = {
   numParams: number;
   /** Size of every event payload the device sends. */
   eventBytes: number;
+  /** Pairing state bits (`STATE_*`); 0 means the device does not use pairing. */
+  pairing: number;
   /** Up to 12 bytes the device's application put there, for the app to decode. */
   app: Uint8Array;
 };
 
 /**
- * u8 protocol, u8 reserved, u16 model version, u16 parameter count, u16 event
+ * u8 protocol, u8 pairing state, u16 model version, u16 parameter count, u16 event
  * payload bytes, then the application's bytes. Throws if the device speaks a
  * different protocol version, because nothing else it sends could be trusted.
  */
@@ -47,6 +49,7 @@ export function decodeInfo(bytes: Uint8Array): DeviceInfo {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return {
     protocol: bytes[0],
+    pairing: bytes[1],
     modelVersion: view.getUint16(2, true),
     numParams: view.getUint16(4, true),
     eventBytes: view.getUint16(6, true),
@@ -146,6 +149,53 @@ export class EventAssembler {
 // ---- Model upload (phone -> device) ------------------------------------------
 
 export const CMD_RESEND = Uint8Array.of(0x04);
+
+// ---- Pairing ------------------------------------------------------------------
+// A device that uses pairing belongs to one phone. The phone proves itself with
+// a key it made up once; a device with no owner (pairing mode) takes the first
+// key it is given.
+
+export const KEY_BYTES = 8;
+/** No phone owns the device; any phone may claim it. */
+export const STATE_PAIRING = 0x01;
+/** The connected phone has proved it is the owner. */
+export const STATE_UNLOCKED = 0x02;
+/** The device uses pairing at all. Without this bit it serves any phone. */
+export const STATE_PAIRED = 0x04;
+export const CMD_FORGET = Uint8Array.of(0x06);
+
+export function pairCommand(key: Uint8Array): Uint8Array {
+  if (key.length !== KEY_BYTES) throw new Error(`A pairing key is ${KEY_BYTES} bytes.`);
+  return Uint8Array.of(0x05, ...key);
+}
+
+/** A new random pairing key. Make one per phone and keep it. */
+export function makePairingKey(): Uint8Array {
+  const bytes = new Uint8Array(KEY_BYTES);
+  const random = (globalThis as { crypto?: { getRandomValues?: (b: Uint8Array) => void } }).crypto;
+  if (random?.getRandomValues) random.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return bytes;
+}
+
+/**
+ * Whether an advertisement says the device will accept this phone. The
+ * manufacturer data is the test company id, "FT", then the state. A device
+ * that does not use pairing sends none and takes any phone, so it counts as open.
+ */
+export function advertisedPairing(manufacturerData: Uint8Array | null): boolean {
+  const d = manufacturerData;
+  if (!d || d.length < 5 || d[0] !== 0xff || d[1] !== 0xff || d[2] !== 0x46 || d[3] !== 0x54) return true;
+  return (d[4] & STATE_PAIRING) !== 0;
+}
+
+/** Thrown when a device is owned by a different phone. */
+export class NotOwnerError extends Error {
+  constructor() {
+    super('That device is paired with another phone.');
+    this.name = 'NotOwnerError';
+  }
+}
 
 /** Device versions are 16-bit and 0 means "none", so fold the server version into 1..65535. */
 export const deviceVersion = (serverVersion: number) => ((serverVersion - 1) % 65535) + 1;

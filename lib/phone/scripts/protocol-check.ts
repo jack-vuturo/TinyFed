@@ -6,7 +6,12 @@ import assert from 'node:assert/strict';
 import {
   DeviceEvent,
   EventAssembler,
+  NotOwnerError,
+  STATE_PAIRED,
+  STATE_PAIRING,
+  STATE_UNLOCKED,
   SimulatedDevice,
+  advertisedPairing,
   base64ToBytes,
   base64ToFloats,
   bytesToBase64,
@@ -14,7 +19,9 @@ import {
   deviceVersion,
   encodeModelUpload,
   floatsToBase64,
+  makePairingKey,
   openLink,
+  pairCommand,
 } from '../src/index';
 
 async function main() {
@@ -22,7 +29,7 @@ async function main() {
   const info = decodeInfo(Uint8Array.from([2, 0, 9, 0, 0xba, 4, 0xb0, 4, 50, 0, 0xaa]));
   assert.deepEqual(
     { ...info, app: [...info.app] },
-    { protocol: 2, modelVersion: 9, numParams: 1210, eventBytes: 1200, app: [50, 0, 0xaa] },
+    { protocol: 2, pairing: 0, modelVersion: 9, numParams: 1210, eventBytes: 1200, app: [50, 0, 0xaa] },
   );
   // Firmware from before the protocol was versioned starts with its sample rate.
   assert.throws(() => decodeInfo(Uint8Array.from([50, 0, 0, 0x20, 164, 0, 0, 0, 0xba, 4, 100, 0])), /protocol 2/);
@@ -103,7 +110,37 @@ async function main() {
   }
   const floats = Float32Array.from([0, -1.5, 3.25e-7, 1e9]);
   assert.deepEqual(base64ToFloats(floatsToBase64(floats)), floats);
-  console.log('protocol, link and base64 checks passed');
+  // Pairing: the first phone claims the device, others are refused, forget frees it.
+  assert.equal(advertisedPairing(Uint8Array.from([0xff, 0xff, 0x46, 0x54, STATE_PAIRED | STATE_PAIRING])), true);
+  assert.equal(advertisedPairing(Uint8Array.from([0xff, 0xff, 0x46, 0x54, STATE_PAIRED])), false);
+  assert.equal(advertisedPairing(null), true); // a device without pairing takes any phone
+  assert.deepEqual([...pairCommand(Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]))], [5, 1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.throws(() => pairCommand(new Uint8Array(7)));
+  const mine = makePairingKey();
+  const theirs = makePairingKey();
+  assert.equal(mine.length, 8);
+  const owned = new SimulatedDevice({ numParams: 10, eventBytes: 50, pairing: true });
+  const got: number[] = [];
+  await assert.rejects(openLink(owned, () => {}), /pairing key/);
+  const first = await openLink(owned, (e) => got.push(e.eventId), { key: mine });
+  assert.equal(first.info.pairing, STATE_PAIRED | STATE_UNLOCKED);
+  owned.emitEvent(payload, 1, 1);
+  assert.equal(got.length, 1);
+  owned.disconnect();
+  await assert.rejects(openLink(owned, () => {}, { key: theirs }), NotOwnerError);
+  owned.emitEvent(payload, 1, 1); // nobody it serves is listening
+  assert.equal(got.length, 1);
+  const again = await openLink(owned, (e) => got.push(e.eventId), { key: mine });
+  await again.resend(); // the event it kept while its phone was away
+  assert.equal(got.length, 2);
+  await again.forget();
+  owned.disconnect();
+  const next = await openLink(owned, () => {}, { key: theirs });
+  assert.equal(next.info.pairing, STATE_PAIRED | STATE_UNLOCKED);
+  // A device without pairing ignores keys altogether.
+  assert.equal((await openLink(new SimulatedDevice({ numParams: 1, eventBytes: 50 }), () => {}, { key: mine })).info.pairing, 0);
+
+  console.log('protocol, link, pairing and base64 checks passed');
 }
 
 main().catch((e) => {
