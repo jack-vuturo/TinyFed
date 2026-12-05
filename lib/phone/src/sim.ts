@@ -3,7 +3,11 @@ import {
   CONTROL_CHAR_UUID,
   EVENT_CHAR_UUID,
   INFO_CHAR_UUID,
+  KEY_BYTES,
   PROTOCOL_VERSION,
+  STATE_PAIRED,
+  STATE_PAIRING,
+  STATE_UNLOCKED,
   STREAM_CHAR_UUID,
 } from './protocol';
 
@@ -14,6 +18,8 @@ export type SimulatedDeviceOptions = {
   eventBytes: number;
   /** Up to 12 application bytes for the info record. */
   appInfo?: Uint8Array;
+  /** Use pairing: the device belongs to the first phone that shows it a key. */
+  pairing?: boolean;
   /** Called after a complete, verified model upload has replaced the model. */
   onModel?: (device: SimulatedDevice) => void;
 };
@@ -37,6 +43,8 @@ export class SimulatedDevice implements Gatt {
   private listeners = new Map<string, Set<(value: Uint8Array) => void>>();
   private lastEvent: Uint8Array[] | null = null;
   private eventId = 0;
+  private owner: Uint8Array | null = null;
+  private unlocked = false;
 
   constructor(private readonly options: SimulatedDeviceOptions) {
     this.weights = new Float32Array(options.numParams);
@@ -85,6 +93,27 @@ export class SimulatedDevice implements Gatt {
     return (this.listeners.get(STREAM_CHAR_UUID)?.size ?? 0) > 0;
   }
 
+  /** The phone went away: the next one has to show its key again. */
+  disconnect(): void {
+    this.unlocked = false;
+    this.staged = null;
+    this.listeners.clear();
+  }
+
+  /** What a board's reset button does: no owner and no model. */
+  reset(): void {
+    this.disconnect();
+    this.owner = null;
+    this.modelVersion = 0;
+    this.weights.fill(0);
+    this.config = new Uint8Array(0);
+    this.lastEvent = null;
+  }
+
+  private get served(): boolean {
+    return !this.options.pairing || this.unlocked;
+  }
+
   // ---- Gatt ----
 
   async read(characteristic: string): Promise<Uint8Array> {
@@ -93,6 +122,9 @@ export class SimulatedDevice implements Gatt {
     const info = new Uint8Array(8 + app.length);
     const view = new DataView(info.buffer);
     info[0] = PROTOCOL_VERSION;
+    if (this.options.pairing) {
+      info[1] = STATE_PAIRED | (this.owner ? 0 : STATE_PAIRING) | (this.unlocked ? STATE_UNLOCKED : 0);
+    }
     view.setUint16(2, this.modelVersion, true);
     view.setUint16(4, this.options.numParams, true);
     view.setUint16(6, this.options.eventBytes, true);
@@ -113,6 +145,7 @@ export class SimulatedDevice implements Gatt {
   }
 
   private notify(characteristic: string, value: Uint8Array) {
+    if (!this.served) return; // not this device's phone
     this.listeners.get(characteristic)?.forEach((listener) => listener(value.slice()));
   }
 
@@ -120,6 +153,23 @@ export class SimulatedDevice implements Gatt {
   private control(data: Uint8Array): void {
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
     const n = this.options.numParams;
+    if (this.options.pairing) {
+      if (data[0] === 0x05) {
+        if (data.length !== 1 + KEY_BYTES) return;
+        const key = data.slice(1);
+        if (!this.owner) this.owner = key;
+        if (this.owner.every((b, i) => b === key[i])) this.unlocked = true;
+        return;
+      }
+      if (data[0] === 0x06) {
+        if (data.length === 1 && this.unlocked) {
+          this.owner = null;
+          this.unlocked = false;
+        }
+        return;
+      }
+      if (!this.unlocked) return;
+    }
     switch (data[0]) {
       case 0x01: {
         if (data.length < 5 || data.length > 20 || view.getUint16(3, true) !== n || view.getUint16(1, true) === 0) return;

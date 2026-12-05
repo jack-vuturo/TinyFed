@@ -91,11 +91,15 @@ async function main() {
   run('info', '1210', '1200', file('app.bin'), file('info.bin'), String(app.length));
   const fromDevice = new Uint8Array(readFileSync(file('info.bin')));
   const info = decodeInfo(fromDevice);
-  assert.deepEqual({ ...info, app: [...info.app] }, { protocol: 2, modelVersion: 9, numParams: 1210, eventBytes: 1200, app: [...app] });
+  assert.deepEqual({ ...info, app: [...info.app] }, { protocol: 2, pairing: 0, modelVersion: 9, numParams: 1210, eventBytes: 1200, app: [...app] });
   const sim = new SimulatedDevice({ numParams: 1210, eventBytes: 1200, appInfo: app });
   sim.modelVersion = 9;
   assert.deepEqual(await sim.read('fed10002-7a1c-4b6e-9d2f-1e5a3c0b8d41'), fromDevice);
   console.log('info: device record decodes on the phone, and the in-memory device matches it');
+
+  // 4. Pairing: the C core's own walk through claim, lock-out, unlock and forget.
+  assert.equal(run('pairing'), 'ok');
+  console.log('pairing: the device serves its owner, refuses strangers, and forgets only when its owner says so');
 }
 
 main().catch((e) => {

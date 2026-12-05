@@ -4,6 +4,7 @@
   - model storage and the staged, checksummed model upload (phone -> device)
   - event packets (device -> phone): a sample the phone may label and train on
   - the info record the phone reads on connect
+  - pairing: optionally, a device that serves only the one phone that owns it
 
   The library never looks inside the model or the event payload. Weights are a
   flat float32 array of whatever length the application declares, and an event
@@ -49,6 +50,19 @@
 #define FEDTINY_CMD_DATA 0x02   /* u16 first index, then 1-4 float32 */
 #define FEDTINY_CMD_COMMIT 0x03 /* u32 sum of all weight bytes */
 #define FEDTINY_CMD_RESEND 0x04 /* send the last event again */
+#define FEDTINY_CMD_PAIR 0x05   /* 8-byte phone key: claims a device in pairing mode, or unlocks its own */
+#define FEDTINY_CMD_FORGET 0x06 /* owner only: forget the phone and go back to pairing mode */
+
+/* Pairing state, byte 1 of the info record. 0 = the device does not use pairing
+   and serves any phone. */
+#define FEDTINY_KEY_BYTES 8
+#define FEDTINY_STATE_PAIRING 0x01  /* no phone owns this device; any phone may claim it */
+#define FEDTINY_STATE_UNLOCKED 0x02 /* the connected phone has proved it is the owner */
+#define FEDTINY_STATE_PAIRED 0x04   /* this device uses pairing (set with either bit above, or alone when locked) */
+#define FEDTINY_UNLOCK_TIMEOUT_MS 5000UL /* a phone that has not unlocked by then is dropped */
+
+/* Advertised manufacturer data while pairing is in use: "FT", then the state. */
+#define FEDTINY_ADV_COMPANY 0xFFFF /* the company id reserved for tests */
 
 enum { FEDTINY_OK = 0, FEDTINY_COMMITTED = 1, FEDTINY_RESEND = 2, FEDTINY_ERROR = -1 };
 
@@ -101,8 +115,11 @@ static inline void fedtiny_model_init(fedtiny_model_t *m, float *weights, float 
 static inline void fedtiny_upload_abort(fedtiny_model_t *m) { m->uploading = false; }
 
 /* ---- Info record (read by the phone on connect) --------------------------
-   u8 protocol, u8 reserved, u16 model version, u16 parameter count,
-   u16 event payload bytes, then up to 12 application bytes.                  */
+   u8 protocol, u8 pairing state, u16 model version, u16 parameter count,
+   u16 event payload bytes, then up to 12 application bytes. fedtiny_info()
+   writes state 0 (no pairing); a device that pairs sets byte 1 afterwards
+   from fedtiny_pairing_state().                                              */
+#define FEDTINY_INFO_STATE 1
 static inline size_t fedtiny_info(uint8_t out[FEDTINY_PACKET_MAX], const fedtiny_model_t *m,
                                   uint16_t event_bytes, const uint8_t *app, size_t app_len) {
   if (app_len > FEDTINY_APP_INFO_MAX) app_len = FEDTINY_APP_INFO_MAX;
@@ -148,6 +165,49 @@ static inline size_t fedtiny_event_packet(uint8_t out[FEDTINY_PACKET_MAX], uint8
   if (n > FEDTINY_EVENT_CHUNK) n = FEDTINY_EVENT_CHUNK;
   memcpy(out + 2, payload + offset, n);
   return 2 + n;
+}
+
+/* ---- Pairing (optional) ---------------------------------------------------
+   A device belongs to one phone. Until a phone claims it, it is in pairing
+   mode. Once claimed, only a phone that presents the same key is served; any
+   other connection stays locked and gets no data. The key is whatever 8 bytes
+   the phone made up. The link is not encrypted: pairing stops mix-ups between
+   devices, not a determined attacker.                                        */
+typedef struct {
+  uint8_t key[FEDTINY_KEY_BYTES];
+  bool claimed;  /* a phone owns this device */
+  bool unlocked; /* the phone connected right now is that phone */
+} fedtiny_pairing_t;
+
+static inline void fedtiny_pairing_init(fedtiny_pairing_t *p) { memset(p, 0, sizeof(*p)); }
+
+/* Call when a phone disconnects: the next one has to prove itself again. */
+static inline void fedtiny_pairing_disconnected(fedtiny_pairing_t *p) { p->unlocked = false; }
+
+static inline uint8_t fedtiny_pairing_state(const fedtiny_pairing_t *p) {
+  return (uint8_t)(FEDTINY_STATE_PAIRED | (p->claimed ? 0 : FEDTINY_STATE_PAIRING) |
+                   (p->unlocked ? FEDTINY_STATE_UNLOCKED : 0));
+}
+
+/* Handles FEDTINY_CMD_PAIR and FEDTINY_CMD_FORGET. Returns true if the state changed. */
+static inline bool fedtiny_pairing_control(fedtiny_pairing_t *p, const uint8_t *data, size_t len) {
+  if (len == 1 + FEDTINY_KEY_BYTES && data[0] == FEDTINY_CMD_PAIR) {
+    if (!p->claimed) {
+      memcpy(p->key, data + 1, FEDTINY_KEY_BYTES);
+      p->claimed = p->unlocked = true;
+      return true;
+    }
+    uint8_t diff = 0; /* compare every byte, so timing says nothing about the key */
+    for (size_t i = 0; i < FEDTINY_KEY_BYTES; i++) diff |= (uint8_t)(p->key[i] ^ data[1 + i]);
+    if (diff != 0 || p->unlocked) return false;
+    p->unlocked = true;
+    return true;
+  }
+  if (len == 1 && data[0] == FEDTINY_CMD_FORGET && p->unlocked) {
+    fedtiny_pairing_init(p);
+    return true;
+  }
+  return false;
 }
 
 /* ---- Control writes (phone -> device) ------------------------------------

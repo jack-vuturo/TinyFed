@@ -1,4 +1,5 @@
 import {
+  CMD_FORGET,
   CMD_RESEND,
   CONTROL_CHAR_UUID,
   DeviceEvent,
@@ -6,10 +7,14 @@ import {
   EVENT_CHAR_UUID,
   EventAssembler,
   INFO_CHAR_UUID,
+  NotOwnerError,
+  STATE_PAIRED,
+  STATE_UNLOCKED,
   STREAM_CHAR_UUID,
   decodeInfo,
   deviceVersion,
   encodeModelUpload,
+  pairCommand,
 } from './protocol';
 
 /**
@@ -43,6 +48,13 @@ export type DeviceLink = {
   setStream: (onData: ((bytes: Uint8Array) => void) | null) => void;
   /** Writes a model to the device and confirms the device switched to it. */
   uploadModel: (serverVersion: number, weights: Float32Array, options?: UploadOptions) => Promise<void>;
+  /** Asks the device to send its last event again, for example after the app was closed. */
+  resend: () => Promise<void>;
+  /**
+   * Makes a paired device forget this phone and go back to pairing mode. The
+   * device then drops the connection.
+   */
+  forget: () => Promise<void>;
   /** Stops listening. Does not disconnect; that is the transport's job. */
   close: () => void;
 };
@@ -52,6 +64,12 @@ export type LinkOptions = {
   resendAfterMs?: number;
   /** Give up asking after this many tries per event. Default 3. */
   maxResends?: number;
+  /**
+   * This phone's pairing key (`makePairingKey`). A device that uses pairing
+   * serves only the phone that owns it: in pairing mode this key claims it,
+   * otherwise it must match its owner's or `openLink` throws `NotOwnerError`.
+   */
+  key?: Uint8Array;
 };
 
 /**
@@ -61,9 +79,16 @@ export type LinkOptions = {
 export async function openLink(
   gatt: Gatt,
   onEvent: (event: DeviceEvent) => void,
-  { resendAfterMs = 1500, maxResends = 3 }: LinkOptions = {},
+  { resendAfterMs = 1500, maxResends = 3, key }: LinkOptions = {},
 ): Promise<DeviceLink> {
-  const info = decodeInfo(await gatt.read(INFO_CHAR_UUID));
+  let info = decodeInfo(await gatt.read(INFO_CHAR_UUID));
+  // Pair first: such a device sends nothing to a phone that has not shown its key.
+  if (info.pairing & STATE_PAIRED && !(info.pairing & STATE_UNLOCKED)) {
+    if (!key) throw new Error('This device needs a pairing key. Pass `key` when connecting.');
+    await gatt.write(CONTROL_CHAR_UUID, pairCommand(key));
+    info = decodeInfo(await gatt.read(INFO_CHAR_UUID));
+    if (!(info.pairing & STATE_UNLOCKED)) throw new NotOwnerError();
+  }
 
   // Notifications are not acknowledged end to end, so if an event stalls
   // partway the device is asked to send it again.
@@ -112,6 +137,8 @@ export async function openLink(
       info.modelVersion = installed;
       onProgress?.(1);
     },
+    resend: () => gatt.write(CONTROL_CHAR_UUID, CMD_RESEND),
+    forget: () => gatt.write(CONTROL_CHAR_UUID, CMD_FORGET),
     close: () => {
       if (stall) clearTimeout(stall);
       stall = null;

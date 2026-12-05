@@ -15,6 +15,27 @@ static void *slurp(const char *path, size_t want) {
 }
 
 int main(int argc, char **argv) {
+  if (argc > 1 && !strcmp(argv[1], "pairing")) { /* self-checks who a device serves; prints ok */
+    fedtiny_pairing_t p;
+    const uint8_t mine[] = {FEDTINY_CMD_PAIR, 1, 2, 3, 4, 5, 6, 7, 8}, other[] = {FEDTINY_CMD_PAIR, 1, 2, 3, 4, 5, 6, 7, 9};
+    const uint8_t forget[] = {FEDTINY_CMD_FORGET};
+    const uint8_t paired = FEDTINY_STATE_PAIRED;
+    int ok = 1;
+    fedtiny_pairing_init(&p);
+    ok &= fedtiny_pairing_state(&p) == (paired | FEDTINY_STATE_PAIRING);
+    ok &= !fedtiny_pairing_control(&p, forget, 1);              /* nobody to forget */
+    ok &= !fedtiny_pairing_control(&p, mine, sizeof(mine) - 1); /* short key */
+    ok &= fedtiny_pairing_control(&p, mine, sizeof(mine)) && fedtiny_pairing_state(&p) == (paired | FEDTINY_STATE_UNLOCKED);
+    fedtiny_pairing_disconnected(&p);
+    ok &= fedtiny_pairing_state(&p) == paired;                  /* claimed, locked */
+    ok &= !fedtiny_pairing_control(&p, other, sizeof(other)) && !p.unlocked;
+    ok &= !fedtiny_pairing_control(&p, forget, 1) && p.claimed; /* a stranger cannot reset it */
+    ok &= fedtiny_pairing_control(&p, mine, sizeof(mine)) && p.unlocked;
+    ok &= fedtiny_pairing_control(&p, forget, 1) && fedtiny_pairing_state(&p) == (paired | FEDTINY_STATE_PAIRING);
+    ok &= fedtiny_pairing_control(&p, other, sizeof(other)) && p.unlocked; /* free for a new phone */
+    puts(ok ? "ok" : "FAILED");
+    return ok ? 0 : 1;
+  }
   if (argc < 5) return 2;
 
   if (!strcmp(argv[1], "upload")) { /* num_params cmds.framed weights_out.bin: prints result version config-hex */

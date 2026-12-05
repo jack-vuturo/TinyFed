@@ -16,6 +16,13 @@
                 Rev1: Arduino_LSM9DS1
                 Rev2: Arduino_BMI270_BMM150   (uncomment NANO33_BLE_SENSE_REV2 below)
 
+  Pairing: a sensor belongs to one phone. With no owner it is in pairing mode:
+  the LED blinks, the advertisement says so, and the first phone to connect
+  becomes the owner. After that the LED is steady while that phone is connected
+  and off otherwise, and any other phone is refused. To pair with a different
+  phone, press the reset button (or choose "Forget this sensor" in the app).
+  The owner, like the model, lives in RAM.
+
   The model lives in RAM. After a power cycle the board reports version 0 and
   treats every impact as a possible fall until the phone uploads the model
   again, which the app does automatically on connect.
@@ -70,6 +77,10 @@ void onModelUpdated(const fedtiny_model_t &updated) {
   Serial.println(updated.version);
 }
 
+void onPairingChanged(bool paired) {
+  Serial.println(paired ? "Paired with a phone" : "Forgotten: back in pairing mode");
+}
+
 void setup() {
   pinMode(LED_BUILTIN, OUTPUT);
   Serial.begin(115200);
@@ -85,12 +96,15 @@ void setup() {
   fedtiny_put_u16(appInfo + 4, (uint16_t)lroundf(GYRO_LSB_PER_DPS * 10.0f));
 
   fed.onModelUpdated(onModelUpdated);
+  fed.onPairingChanged(onPairingChanged);
+  fed.enablePairing();  // this sensor serves one phone
   // Advertises as "FedTiny-A1B2", unique per board.
   if (!fed.begin("FedTiny", appInfo, sizeof(appInfo))) fail(500);  // slow blink: Bluetooth failed to start
 
   nextSampleAt = micros();
   Serial.print("Advertising as ");
   Serial.println(fed.name());
+  Serial.println("Pairing mode: waiting for a phone");
 }
 
 void sampleAndDetect() {
@@ -128,7 +142,9 @@ void sampleAndDetect() {
 
 void loop() {
   fed.poll();
-  digitalWrite(LED_BUILTIN, fed.connected() ? HIGH : LOW);
+  // Blinking = pairing mode, steady = connected to its phone, off = out of reach.
+  const bool led = fed.pairingMode() ? (millis() % 1000UL) < 120UL : fed.ready();
+  digitalWrite(LED_BUILTIN, led ? HIGH : LOW);
 
   // Keep the latest reading; the sensor runs faster than we sample.
   if (IMU.accelerationAvailable()) IMU.readAcceleration(ax, ay, az);  // g
