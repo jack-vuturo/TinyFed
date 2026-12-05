@@ -13,7 +13,7 @@ You need Python 3.10 or newer, Node.js 22 and git. No board and no phone.
 Clone the repository. Everything in this guide runs from inside it.
 
 ```bash
-git clone https://github.com/jack-vuturo/AI-Hardware-Final-Jack-and-Gail.git tinyfed
+git clone https://github.com/jack-vuturo/TinyFed.git tinyfed
 cd tinyfed
 ```
 

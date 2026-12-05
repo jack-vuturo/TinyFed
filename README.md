@@ -1,5 +1,7 @@
 # TinyFed
 
+**[Website and documentation](https://tinyfed.vercel.app)** · [Quickstart](https://tinyfed.vercel.app/docs/quickstart) · [Live example](https://tinyfed.vercel.app/example)
+
 A library for federated learning on TinyML devices that reach the world through
 a phone. It manages the two connections such a system needs, and nothing about
 your model:

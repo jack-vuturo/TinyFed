@@ -31,7 +31,7 @@ from pygments.util import ClassNotFound
 from .nav import NAV
 
 HERE = Path(__file__).resolve().parent
-REPO_URL = "https://github.com/jack-vuturo/AI-Hardware-Final-Jack-and-Gail"
+REPO_URL = "https://github.com/jack-vuturo/TinyFed"
 ICONS: dict[str, str] = json.loads((HERE / "icons.json").read_text(encoding="utf-8"))
 LANGUAGE_NAMES = {"python": "Python", "ts": "TypeScript", "tsx": "TypeScript", "cpp": "C++", "c": "C",
                   "bash": "Terminal", "json": "JSON", "text": "", "http": "HTTP", "toml": "TOML"}

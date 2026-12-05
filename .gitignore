@@ -10,3 +10,9 @@ dist/
 examples/fall-detection/mobile/android/
 examples/fall-detection/mobile/ios/
 .DS_Store
+build/
+*.log
+*.pid
+.vercel/
+.env*
+.idea/
