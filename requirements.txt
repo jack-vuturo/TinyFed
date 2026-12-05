@@ -1,0 +1,9 @@
+# For serving the TinyFed site (app.py): the docs, and the fall-detection
+# example's server. To use the library itself, install lib/server instead.
+./lib/server
+# The documentation is rendered from Markdown when the app starts.
+Markdown>=3.6,<4
+Pygments>=2.18,<3
+# Only needed when the database is Postgres (DATABASE_URL), as on hosts with no disk.
+psycopg[binary]>=3.2,<4
+gunicorn>=23

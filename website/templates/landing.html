@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block title %}TinyFed · Federated learning for TinyML devices{% endblock %}
+{% block body_class %}landing{% endblock %}
+{% block body %}
+<a class="strip" href="/docs/flash">
+  <span class="strip-tag">New</span> One command sets up an Arduino Nano 33 BLE Sense: <code>./tinyfed flash</code> {{ icon("arrow-right", 16) }}
+</a>
+
+<main id="main">
+  <section class="hero wrap">
+    <div class="hero-copy">
+      <h1>Federated learning for devices too small to train.</h1>
+      <p class="hero-sub">TinyFed lets a fleet of microcontrollers improve one shared model. Each device reports what it notices to its owner's phone. The phone trains on those events and sends only model weights to the server. You write the model; TinyFed runs the Bluetooth link, the training round and the averaging.</p>
+      <div class="actions">
+        <a class="button" href="/docs/quickstart">Get started {{ icon("arrow-right", 18) }}</a>
+        <a class="button quiet" href="{{ repo }}">{{ icon("brand-github", 18) }} View on GitHub</a>
+      </div>
+      <p class="hero-note">Open source. Runs end to end on your laptop in a few minutes, with no board and no phone.</p>
+    </div>
+
+    <div class="demo">
+      <div class="flow" role="img" aria-label="Events travel from the device to the phone over Bluetooth. Weights travel from the phone to the server over HTTP. New models come back the same way.">
+        <div class="flow-node">{{ icon("cpu", 26) }}<strong>Device</strong><span>runs the model, reports events</span></div>
+        <div class="flow-link"><small>Bluetooth LE</small><i class="lane out"></i><i class="lane back"></i><small class="lanes"><b>events</b><b>model</b></small></div>
+        <div class="flow-node">{{ icon("device-mobile", 26) }}<strong>Phone</strong><span>labels, trains, relays</span></div>
+        <div class="flow-link"><small>HTTPS</small><i class="lane out"></i><i class="lane back"></i><small class="lanes"><b>weights</b><b>model</b></small></div>
+        <div class="flow-node">{{ icon("server", 26) }}<strong>Server</strong><span>averages, versions</span></div>
+      </div>
+      <div class="tabs" data-tabs>
+        <div class="tab-list" role="tablist" aria-label="The code you write for each part">
+          <button role="tab" aria-selected="true" aria-controls="tab-device" id="t-device">{{ icon("cpu", 18) }}Device</button>
+          <button role="tab" aria-selected="false" aria-controls="tab-phone" id="t-phone" tabindex="-1">{{ icon("device-mobile", 18) }}Phone</button>
+          <button role="tab" aria-selected="false" aria-controls="tab-server" id="t-server" tabindex="-1">{{ icon("server", 18) }}Server</button>
+        </div>
+        <div role="tabpanel" id="tab-device" aria-labelledby="t-device">{{ snippets.device }}</div>
+        <div role="tabpanel" id="tab-phone" aria-labelledby="t-phone" hidden>{{ snippets.phone }}</div>
+        <div role="tabpanel" id="tab-server" aria-labelledby="t-server" hidden>{{ snippets.server }}</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="facts wrap" aria-label="TinyFed in numbers">
+    <div><strong>3</strong><span>libraries that speak one protocol: device, phone and server</span></div>
+    <div><strong>~150</strong><span>lines for the complete minimal example, all three parts</span></div>
+    <div><strong>20 bytes</strong><span>per packet, so it works at Bluetooth's default MTU</span></div>
+    <div><strong>0</strong><span>raw sensor samples sent to the server</span></div>
+  </section>
+
+  <section class="band">
+    <div class="wrap">
+      <p class="eyebrow">The split</p>
+      <h2>You write the model. TinyFed moves it.</h2>
+      <p class="lead">A federated TinyML system is mostly plumbing: packet framing, reconnects, half-finished uploads, stale rounds. TinyFed is that plumbing, tested as one piece, with three small places for your code.</p>
+      <div class="split">
+        <article>
+          <header>{{ icon("cpu", 22) }}<h3>Device</h3><code>lib/device</code></header>
+          <h4>You supply</h4>
+          <p>The model's forward pass, when to raise an event, and the bytes that go in it.</p>
+          <h4>TinyFed handles</h4>
+          <ul>
+            <li>Advertising and the Bluetooth service</li>
+            <li>Chunked event delivery with resend</li>
+            <li>Holding an event until a phone is in range</li>
+            <li>Staged model uploads that switch over only when whole</li>
+          </ul>
+        </article>
+        <article>
+          <header>{{ icon("device-mobile", 22) }}<h3>Phone</h3><code>@fedtiny/phone</code></header>
+          <h4>You supply</h4>
+          <p>How to decode an event, how to get a label, and a <code>train</code> function.</p>
+          <h4>TinyFed handles</h4>
+          <ul>
+            <li>Scanning, connecting and reconnecting</li>
+            <li>Reassembling events and confirming model uploads</li>
+            <li>Registering with the server</li>
+            <li>The download, train, upload round, and retrying when a round moved on</li>
+          </ul>
+        </article>
+        <article>
+          <header>{{ icon("server", 22) }}<h3>Server</h3><code>fedtiny</code></header>
+          <h4>You supply</h4>
+          <p>The first version's weights and a JSON spec for your phones.</p>
+          <h4>TinyFed handles</h4>
+          <ul>
+            <li>Phone enrolment and tokens</li>
+            <li>Validating and storing updates</li>
+            <li>Sample-weighted averaging with clipping</li>
+            <li>Model versions, the API and a dashboard</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap section">
+    <p class="eyebrow">How it works</p>
+    <h2>One round, start to finish</h2>
+    <ol class="round">
+      <li><span>01</span><h3>The device notices something</h3><p>Its model scores what the sensor saw. The event, the score and a flag that says “please label this” go to the phone in 20-byte packets.</p></li>
+      <li><span>02</span><h3>The phone gets a label</h3><p>Your app decides how: ask the person, use a second sensor, wait for an outcome. The labelled event stays on the phone.</p></li>
+      <li><span>03</span><h3>The phone trains and uploads weights</h3><p><code>server.round(train)</code> downloads the global model, runs your training function and submits the result. Nothing else is sent.</p></li>
+      <li><span>04</span><h3>The server averages, the device updates</h3><p>When enough phones have reported, FedAvg makes a new version. Each phone writes it to its device, which switches over only after a checksum passes.</p></li>
+    </ol>
+    <p class="more"><a href="/docs/rounds">Read how a round works {{ icon("arrow-right", 16) }}</a></p>
+  </section>
+
+  <section class="band dark">
+    <div class="wrap">
+      <p class="eyebrow">What you get</p>
+      <h2>The parts that are tedious to get right</h2>
+      <div class="bento">
+        <article class="wide">{{ icon("puzzle", 24) }}<h3>Any model that fits</h3><p>To TinyFed a model is a flat array of up to 65,535 float32 weights and an event is a block of bytes. The server never runs your model, so a three-weight regression and a convolutional network use the same code path.</p></article>
+        <article>{{ icon("shield-lock", 24) }}<h3>Updates never half-apply</h3><p>A new model is staged beside the running one and replaces it only when every weight has arrived and the checksum matches.</p></article>
+        <article>{{ icon("refresh", 24) }}<h3>Events wait for the phone</h3><p>An event raised out of range is kept and delivered on reconnect, with its age. Stalled deliveries are asked for again.</p></article>
+        <article>{{ icon("key", 24) }}<h3>One phone per device, if you want</h3><p>Optional pairing gives a device to the first phone that claims it and refuses every other, so two wearers never mix data.</p></article>
+        <article class="wide">{{ icon("test-pipe", 24) }}<h3>Develop without hardware</h3><p><code>SimulatedDevice</code> is a TinyFed device in memory that speaks the real protocol, for demo modes and tests. In CI the device's C core is compiled on a PC and checked against the phone library byte for byte.</p></article>
+        <article>{{ icon("users", 24) }}<h3>Averaging with guard rails</h3><p>Updates are weighted by sample count, clipped by L2 norm and capped per phone. An update trained on an old version is refused with a clear 409.</p></article>
+        <article class="wide">{{ icon("database", 24) }}<h3>SQLite here, Postgres there</h3><p>One file on a laptop. A <code>postgresql://</code> URL on hosts with no disk. The same server either way.</p></article>
+        <article class="wide">{{ icon("usb", 24) }}<h3>Board setup in one command</h3><p><code>./tinyfed flash</code> installs the Arduino tooling, finds the board, compiles and uploads.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap section example">
+    <div>
+      <p class="eyebrow">Reference app</p>
+      <h2>See it running: fall detection</h2>
+      <p class="lead">A wrist-worn Arduino Nano 33 BLE Sense scores hard impacts with a 1,210-weight network. The phone asks “Did you fall?”, trains on the answers with TensorFlow.js, and the group's model improves for every wearer. The example's own site shows the shared model's versions and accuracy as phones report.</p>
+      <div class="actions">
+        <a class="button" href="/example">Open the live example {{ icon("arrow-up-right", 18) }}</a>
+        <a class="button quiet" href="/docs/examples/fall-detection">How it is built</a>
+      </div>
+    </div>
+    <ul class="example-list">
+      <li>{{ icon("cpu", 20) }}<div><strong>Firmware</strong><span>IMU sampling, an impact trigger and the forward pass in plain C</span></div></li>
+      <li>{{ icon("device-mobile", 20) }}<div><strong>Expo app</strong><span>Prompts, background monitoring, and a practice sensor for trying it with no board</span></div></li>
+      <li>{{ icon("server", 20) }}<div><strong>Server</strong><span>A model spec and twenty lines of Python on top of the library</span></div></li>
+    </ul>
+  </section>
+
+  <section class="band">
+    <div class="wrap limits">
+      <div>
+        <p class="eyebrow">Straight talk</p>
+        <h2>What TinyFed does not do yet</h2>
+        <p class="lead">You should know these before you build on it.</p>
+        <p class="more"><a href="/docs/limits">All the limits, with reasons {{ icon("arrow-right", 16) }}</a></p>
+      </div>
+      <ul>
+        <li>{{ icon("alert-triangle", 20) }}<div><strong>It has only been tested in simulation.</strong> The firmware logic is checked on a PC against the phone code, and the app runs against a simulated device. Nothing has been measured on a physical board and phone yet.</div></li>
+        <li>{{ icon("lock", 20) }}<div><strong>No secure aggregation.</strong> Raw data stays on the phone, but the server can see each phone's individual update, and the Bluetooth link is not encrypted.</div></li>
+        <li>{{ icon("stack-2", 20) }}<div><strong>One model per server.</strong> Every device on a server shares one weight count.</div></li>
+        <li>{{ icon("bolt", 20) }}<div><strong>Models live in device RAM.</strong> After a power cycle a device has no model until its phone reconnects.</div></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="wrap section faq">
+    <p class="eyebrow">Questions</p>
+    <h2>Before you start</h2>
+    <div class="faq-list">
+      <details><summary>Why does the device need a phone?{{ icon("chevron-down", 20) }}</summary><p>A microcontroller can run a small model but has neither the memory to train it nor a route to the internet. A phone has both, and it has a person who can say what just happened. So the device does inference, the phone does training and labelling, and the server only averages.</p></details>
+      <details><summary>What exactly leaves the phone?{{ icon("chevron-down", 20) }}</summary><p>The trained weights, the number of samples used, and any named metrics your training function returns. Events and labels are never passed to the server. <a href="/docs/privacy">Privacy and trust</a> spells out what this does and does not protect.</p></details>
+      <details><summary>Which boards and phones does it work with?{{ icon("chevron-down", 20) }}</summary><p>The device library is written for ArduinoBLE boards and built in CI for the Arduino Nano 33 BLE. Its core is plain C99 with no Arduino dependency, for other Bluetooth stacks. The phone library is TypeScript, with a ready transport for react-native-ble-plx on Android and iOS.</p></details>
+      <details><summary>Do I have to use TensorFlow?{{ icon("chevron-down", 20) }}</summary><p>No. <code>train</code> is any function that takes weights and returns weights; the minimal example uses twenty lines of gradient descent. If your model is a stack of conv1d and dense layers, an optional TensorFlow.js trainer builds and trains it from a JSON spec.</p></details>
+      <details><summary>Can I try it without buying anything?{{ icon("chevron-down", 20) }}</summary><p>Yes. The <a href="/docs/quickstart">quickstart</a> runs a server and two simulated phones with simulated devices on one machine, and the fall-detection app has a practice sensor.</p></details>
+      <details><summary>Is it ready for production?{{ icon("chevron-down", 20) }}</summary><p>No. TinyFed is a class project that has been tested in simulation. Treat it as a well-tested starting point for research and prototypes, and read <a href="/docs/limits">the limits</a>.</p></details>
+    </div>
+  </section>
+
+  <section class="cta">
+    <div class="wrap">
+      <h2>Run a federated round in the next ten minutes.</h2>
+      <p>Clone the repository, start the minimal server, and watch two simulated devices learn a curve neither phone can see in full.</p>
+      <div class="actions">
+        <a class="button invert" href="/docs/quickstart">Start the quickstart {{ icon("arrow-right", 18) }}</a>
+        <a class="button outline" href="{{ repo }}">{{ icon("brand-github", 18) }} Star on GitHub</a>
+      </div>
+    </div>
+  </section>
+</main>
+{% endblock %}

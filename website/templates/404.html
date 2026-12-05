@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Page not found · TinyFed{% endblock %}
+{% block body_class %}plain{% endblock %}
+{% block body %}
+<main class="notfound" id="main">
+  <p class="eyebrow">404</p>
+  <h1>That page is not here.</h1>
+  <p>The address may have changed. The docs home lists every page, and search finds things by name.</p>
+  <p class="actions">
+    <a class="button" href="/docs">Go to the docs</a>
+    <button class="button quiet" type="button" data-open-search>Search</button>
+  </p>
+</main>
+{% endblock %}

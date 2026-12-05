@@ -1,6 +1,6 @@
-# Fall detection, built on FedTiny
+# Fall detection, built on TinyFed
 
-The reference application for the [FedTiny library](../../README.md): federated
+The reference application for the [TinyFed library](../../README.md): federated
 fall detection. An Arduino Nano 33 BLE Sense runs a small fall model
 on the board. When it feels a hard impact it scores the two seconds around it
 and tells the wearer's phone. The phone asks **"Did you fall?"**; the answer
@@ -16,7 +16,7 @@ its board.
  new weights over BLE <------- download new global model <--------- new version
 ```
 
-| Folder      | What this example adds                                             | What FedTiny does for it                                  |
+| Folder      | What this example adds                                             | What TinyFed does for it                                  |
 | ----------- | ------------------------------------------------------------------ | --------------------------------------------------------- |
 | `firmware/` | IMU sampling, impact trigger, the fall model's forward pass        | Bluetooth, event delivery, staged model updates           |
 | `mobile/`   | The app's screens, "Did you fall?" prompts, IMU decoding, storage  | Board link, server client, training rounds, TensorFlow.js trainer |
@@ -42,7 +42,7 @@ weights, the number of answers used, and four accuracy/loss numbers.
 ```bash
 cd examples/fall-detection/server
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # installs lib/server from this repo
-.venv/bin/python wsgi.py            # http://<this-machine>:5000, website at /
+.venv/bin/python wsgi.py            # http://<this-machine>:5000, example page at /example
 ```
 
 On a Mac, port 5000 is usually taken by AirPlay Receiver; use
@@ -60,9 +60,12 @@ delete the database file to apply a changed spec. The layer sizes are also
 compiled into the firmware (`fall_model.h`), so changing the architecture
 means reflashing boards. Weights update over Bluetooth.
 
-The front page is this example's website (`site.html`): what FedTiny is, the
+`/example` is this example's own page (`site.html`): how the sensor works, the
 live model, and an admin control that makes a new model version on demand
-(`FED_ADMIN_TOKEN`).
+(`FED_ADMIN_TOKEN`). From a checkout of this repository the same server also
+serves the TinyFed documentation at `/` and `/docs`, rendered from the
+[`website`](../../website) folder; without that folder, `/` redirects to
+`/example`.
 
 By default everything is kept in one SQLite file (`FED_DATABASE`, `fed.sqlite3`).
 Hosts with no disk of their own, such as Vercel, need Postgres instead: set
@@ -73,7 +76,19 @@ Tests: `.venv/bin/python -m pytest`
 
 ## 2. Firmware
 
-First install the FedTiny device library: in the Arduino IDE choose **Sketch >
+One command does all of this section, from the repository's root:
+
+```bash
+./tinyfed flash            # Nano 33 BLE Sense Rev1
+./tinyfed flash --rev 2    # Rev2
+```
+
+It finds or downloads `arduino-cli`, installs the board package and the
+libraries, compiles the sketch against `lib/device` and uploads it. It has
+compiled this sketch for both board revisions; its upload step has not been
+tried on a real board yet.
+
+To do it by hand instead, install the TinyFed device library: in the Arduino IDE choose **Sketch >
 Include Library > Add .ZIP Library** and pick a zip of this repository's
 `lib/device` folder (or copy that folder to `Arduino/libraries/FedTiny`). Then
 open `firmware/FedTinyFall/FedTinyFall.ino` (keep `fall_model.h` beside it),
@@ -170,7 +185,7 @@ npx tsx scripts/codec-check.ts                            # this app's packet de
 npx expo start --web                                      # the app in a browser, practice sensor only
 ```
 
-The practice sensor is FedTiny's in-memory device with this app's model on top, so
+The practice sensor is TinyFed's in-memory device with this app's model on top, so
 it goes through the same protocol code as a real board.
 
 `firmware-check` compiles the firmware's hardware-independent code on a PC and
@@ -178,7 +193,7 @@ confirms that the board's forward pass matches TensorFlow.js, that a model
 upload from the phone is accepted (and a corrupted one rejected), that event
 packets reassemble exactly, and that the impact trigger fires where expected.
 
-## What this app puts in FedTiny's fields
+## What this app puts in TinyFed's fields
 
 The protocol itself is in the [main README](../../README.md#bluetooth-protocol).
 The library leaves four fields to the application; this one fills them like so

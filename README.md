@@ -1,4 +1,4 @@
-# FedTiny
+# TinyFed
 
 A library for federated learning on TinyML devices that reach the world through
 a phone. It manages the two connections such a system needs, and nothing about
@@ -21,6 +21,31 @@ Raw data stays on the phone. The library treats the model as a flat array of
 float32 weights and an event as a block of bytes, so it works for any model that
 fits on the device, with any sensor.
 
+The code spells the name `fedtiny`: the Python package, `@fedtiny/phone`,
+`FedTiny.h` and the `FedTiny-XXXX` Bluetooth name are all TinyFed.
+
+**Documentation:** the [`website`](website) folder is the documentation site,
+with a quickstart, a guide to each part, the HTTP API and the Bluetooth
+protocol. The fall-detection example's server serves it at `/`, beside the
+example's own page at `/example`. To read it locally:
+
+```bash
+pip install -r requirements.txt
+flask --app app run --port 5055        # http://127.0.0.1:5055
+```
+
+**Flash a board with one command.** `./tinyfed flash` sets up an Arduino Nano
+33 BLE Sense from nothing: it finds or downloads `arduino-cli`, installs the
+board package and libraries, compiles the fall-detection sketch against
+`lib/device` and uploads it. It needs only Python 3.
+
+```bash
+./tinyfed flash                 # the fall-detection sensor, Rev1 board
+./tinyfed flash --rev 2         # Nano 33 BLE Sense Rev2
+./tinyfed flash minimal         # the minimal example's sketch
+./tinyfed doctor                # what is installed, which boards are plugged in
+```
+
 | Folder | What it is |
 | ------ | ---------- |
 | [`lib/device`](lib/device) | Arduino library (C99 core + ArduinoBLE wrapper): event delivery, staged model updates |
@@ -28,6 +53,8 @@ fits on the device, with any sensor.
 | [`lib/server`](lib/server) | Python package `fedtiny`: Flask server with model registry, FedAvg rounds, dashboard |
 | [`examples/fall-detection`](examples/fall-detection) | The full reference app: wrist-worn fall detector, Expo phone app, server |
 | [`examples/minimal`](examples/minimal) | The smallest possible use of all three parts, about 150 lines in total |
+| [`website`](website) | The documentation site: Markdown pages and the small Python package that renders them |
+| [`cli`](cli) | `tinyfed`, the command that sets up and flashes a board |
 
 ## What you write, and what the library does
 
@@ -116,7 +143,7 @@ points add them:
 
 - `@fedtiny/phone/ble-plx`: a `Transport` for
   [react-native-ble-plx](https://github.com/dotintent/react-native-ble-plx).
-  For another BLE stack, implement the four-method `Gatt` interface and pass it
+  For another BLE stack, implement the three-method `Gatt` interface and pass it
   to `openLink`.
 - `@fedtiny/phone/tfjs`: `classifierTrainer(samples)`, a ready-made `train`
   function for layer-spec classifiers in TensorFlow.js.
@@ -125,7 +152,7 @@ On iOS, pass `createBleTransport({ restoreStateIdentifier })` to keep the device
 connection when iOS closes the app in the background; the app is started again
 when the device sends something, and the last event is requested again.
 
-`SimulatedDevice` is a FedTiny device in memory that speaks the real protocol,
+`SimulatedDevice` is a TinyFed device in memory that speaks the real protocol,
 for demo modes and tests without hardware.
 
 To use it in an app in this repository, depend on
@@ -158,9 +185,10 @@ void loop() {
 }
 ```
 
-Install `lib/device` as an Arduino library (**Sketch > Include Library > Add
-.ZIP Library** with a zip of the folder, or copy it to
-`Arduino/libraries/FedTiny`), along with **ArduinoBLE**. New weights land in
+`./tinyfed flash <your sketch folder>` compiles a sketch against `lib/device`
+and uploads it. To use the Arduino IDE instead, install `lib/device` as a
+library (**Sketch > Include Library > Add .ZIP Library** with a zip of the
+folder, or copy it to `Arduino/libraries/FedTiny`), along with **ArduinoBLE**. New weights land in
 `model.weights` once a complete, checksummed upload has arrived;
 `model.version` is 0 until then. `fedtiny_core.h` is plain C99 with no Arduino
 dependency, for other BLE stacks and for testing on a PC.
@@ -206,6 +234,9 @@ npx tsx scripts/device-check.ts /tmp/fedtiny_host                    # device C 
 
 (cd ../../examples/minimal && python server.py &)                    # all three parts, end to end
 npx tsx ../../examples/minimal/phone.ts http://127.0.0.1:5001
+
+cd ../.. && python -m pytest cli                                     # the flash command, with a stand-in arduino-cli
+python -m website.build /tmp/tinyfed-site                            # every docs page renders
 ```
 
 The fall-detection example has its own, including a simulation of several
@@ -215,7 +246,8 @@ wearers: see [its README](examples/fall-detection/README.md).
 
 - **Tested in simulation only.** The firmware logic is checked on a PC against
   the phone code and the app runs against a simulated device, but nothing here
-  has been run on a physical board and phone yet.
+  has been run on a physical board and phone yet. `./tinyfed flash` compiles
+  both sketches, and its upload step has not been tried on a real board.
 - **One model per server**, and every device on a server must have the same
   weight count.
 - **Trust.** The server trusts registered phones. Clipping and the sample cap

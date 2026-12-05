@@ -31,7 +31,8 @@ def _parse_metrics(raw) -> dict[str, float]:
     return metrics
 
 
-def create_app(model: ModelDef, config: dict | None = None, *, home: str | None = None) -> Flask:
+def create_app(model: ModelDef, config: dict | None = None, *, home: str | None = None,
+               home_path: str = "/") -> Flask:
     """Build the server for one model.
 
     `model` supplies version 1 and the spec on first start; after that the
@@ -39,7 +40,11 @@ def create_app(model: ModelDef, config: dict | None = None, *, home: str | None 
     variables, overridden by `config`. `home` is the path of an HTML file to
     serve at `/` in place of the built-in dashboard, for an application that
     wants its own front page; it can use the same `/api/status` the dashboard does.
+    `home_path` is where that front page (or the dashboard) is served. Anywhere
+    but `/` leaves `/` free for the application to add a route of its own.
     """
+    if not home_path.startswith("/"):
+        raise ValueError("home_path must start with /")
     home_html = None
     if home is not None:
         with open(home, encoding="utf-8") as f:
@@ -80,7 +85,7 @@ def create_app(model: ModelDef, config: dict | None = None, *, home: str | None 
         header = request.headers.get("Authorization", "")
         return header[7:] if header.startswith("Bearer ") else ""
 
-    @app.get("/")
+    @app.get(home_path)
     def dashboard():
         if home_html is not None:
             return home_html  # served as it is, not as a template

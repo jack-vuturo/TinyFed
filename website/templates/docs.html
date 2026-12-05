@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}{{ page.title }} · TinyFed Docs{% endblock %}
+{% block description %}{{ page.description }}{% endblock %}
+{% block body_class %}docs{% endblock %}
+{% block wordmark_suffix %}<span class="wordmark-suffix">Docs</span>{% endblock %}
+{% block menu_button %}
+<button class="menu-button" type="button" data-toggle-sidebar aria-label="Open the list of pages" aria-expanded="false">{{ icon("menu-2", 22) }}</button>
+{% endblock %}
+{% block body %}
+<div class="docs-layout">
+  <aside class="sidebar" id="sidebar" aria-label="Documentation pages">
+    {% for group in nav %}
+    <details class="nav-group" open>
+      <summary>{{ group.title }}{{ icon("chevron-down", 18) }}</summary>
+      <ul>
+        {% for entry in group.pages %}
+        {% set target = pages[entry.slug] %}
+        <li>
+          <a href="{{ target.url }}"{% if target.slug == page.slug %} aria-current="page"{% endif %}>{{ entry.title }}</a>
+          {% if entry.links %}
+          <ul class="nav-links">
+            {% for link in entry.links %}
+            <li><a href="{{ target.url }}#{{ link.anchor }}">
+              <span>{{ link.title }}</span>
+              <span class="nav-endpoint"><span class="method {{ link.method|lower }}">{{ link.method }}</span><code>{{ link.path }}</code></span>
+            </a></li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endfor %}
+  </aside>
+
+  <main class="doc" id="main">
+    <article class="prose">
+      <p class="eyebrow">{{ page.group }}</p>
+      <h1>{{ page.title }}</h1>
+      {% if page.description %}<p class="lede">{{ page.description }}</p>{% endif %}
+      {{ content }}
+    </article>
+    <nav class="pager" aria-label="Previous and next page">
+      {% if page.prev %}<a class="pager-prev" href="{{ page.prev.url }}"><small>Previous</small><span>{{ icon("chevron-left", 18) }}{{ page.prev.title }}</span></a>{% else %}<span></span>{% endif %}
+      {% if page.next %}<a class="pager-next" href="{{ page.next.url }}"><small>Next</small><span>{{ page.next.title }}{{ icon("chevron-right", 18) }}</span></a>{% endif %}
+    </nav>
+    <p class="doc-source"><a href="{{ page.source }}">{{ icon("edit", 16) }}View this page's source on GitHub</a></p>
+  </main>
+
+  <aside class="toc" aria-label="On this page">
+    {% if page.toc %}
+    <p>On this page</p>
+    <ul>
+      {% for item in page.toc %}
+      <li><a href="#{{ item.id }}">{{ item.name }}</a>
+        {% if item.children %}<ul>{% for child in item.children %}<li><a href="#{{ child.id }}">{{ child.name }}</a></li>{% endfor %}</ul>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

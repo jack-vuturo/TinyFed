@@ -179,3 +179,21 @@ def test_database_of_a_different_model_is_refused(tmp_path):
     create_app(MODEL, {"DATABASE": path})
     with pytest.raises(RuntimeError, match="new database"):
         create_app(ModelDef(initial_weights=np.zeros(3, dtype=np.float32)), {"DATABASE": path})
+
+
+def test_front_page_can_move_off_the_root(tmp_path):
+    page = tmp_path / "home.html"
+    page.write_text("<h1>mine</h1>")
+
+    def make(name):
+        return create_app(MODEL, {"DATABASE": str(tmp_path / name), "TESTING": True},
+                          home=str(page), home_path="/example")
+
+    client = make("a.sqlite3").test_client()
+    assert client.get("/example").get_data(as_text=True) == "<h1>mine</h1>"
+    assert client.get("/").status_code == 404
+    assert client.get("/api/model").status_code == 200
+    # `/` is left for the application.
+    app = make("b.sqlite3")
+    app.add_url_rule("/", "root", lambda: "docs")
+    assert app.test_client().get("/").get_data(as_text=True) == "docs"
