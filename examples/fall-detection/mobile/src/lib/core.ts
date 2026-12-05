@@ -233,7 +233,7 @@ export async function connectBoard(id: string, name: string, wait = false): Prom
       // Someone reset the sensor and paired another phone. Waiting will not help.
       updateSettings({ lastBoard: null });
       void stopMonitoring();
-      set({ board: { status: 'none', notice: `${name} is paired with another phone. Press the small button on the sensor so its light blinks, then find it again.` } });
+      set({ board: { status: 'none', notice: `${name} is paired with another phone. Press the button on the sensor twice, about a second apart, so its light blinks slowly, then find it again.` } });
     } else if (wait) {
       setTimeout(() => mine === attempt && void connectBoard(id, name, true), 5000);
     } else {
@@ -259,7 +259,7 @@ export async function disconnectBoard(): Promise<void> {
 /** Unpairs: the sensor forgets this phone and blinks, ready for any phone. */
 export async function forgetBoard(): Promise<void> {
   attempt++; // the sensor drops the link when it forgets; do not reconnect
-  await connection?.forget().catch(() => {}); // out of reach: its reset button does the same
+  await connection?.forget().catch(() => {}); // out of reach: pressing its button twice does the same
   await disconnectBoard();
 }
 
@@ -300,6 +300,9 @@ async function pushModelToBoard(): Promise<void> {
 
 // ---- Events and answers -------------------------------------------------------
 
+/** Event flag the firmware sets on events made with the sensor's button. */
+const BUTTON_FLAG = 0x02;
+
 function onBoardEvent(event: DeviceEvent, practice: boolean) {
   if (!imu) return;
   const window = decodeWindow(event.payload, imu);
@@ -315,7 +318,9 @@ function onBoardEvent(event: DeviceEvent, practice: boolean) {
     asked: event.ask,
     modelVersion: event.modelVersion,
     fell: null,
-    ...(practice ? { practice: true } : null),
+    // The wearer pressed the sensor's button: asked about like any bump, but
+    // the movement around a button press says nothing about falls.
+    ...(practice || event.flags & BUTTON_FLAG ? { practice: true } : null),
   };
   void enqueue(async () => {
     set({ events: await storage.addEvent(state.events, entry, window) });

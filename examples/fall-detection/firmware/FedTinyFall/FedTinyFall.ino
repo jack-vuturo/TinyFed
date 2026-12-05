@@ -19,9 +19,19 @@
   Pairing: a sensor belongs to one phone. With no owner it is in pairing mode:
   the LED blinks, the advertisement says so, and the first phone to connect
   becomes the owner. After that the LED is steady while that phone is connected
-  and off otherwise, and any other phone is refused. To pair with a different
-  phone, press the reset button (or choose "Forget this sensor" in the app).
-  The owner, like the model, lives in RAM.
+  and off otherwise, and any other phone is refused.
+
+  The button, once the sensor is paired:
+    - one press reports a fall event, so the phone asks "Did you fall?"
+    - a second press within 3 seconds (not a quick double-tap, which starts the
+      bootloader) forgets the phone and goes back to pairing mode. "Forget this
+      sensor" in the app does the same.
+  The board's own button is its reset button: the sketch cannot see how long it
+  is held, only that the board restarted, which is why re-pairing is a second
+  press rather than a hold. The owner is kept in memory that survives a restart
+  (but not a loss of power), so a press does not unpair. For a true hold, wire a
+  push button between pin D2 and GND: a short press reports a fall event and
+  holding it for 2 seconds re-pairs.
 
   The model lives in RAM. After a power cycle the board reports version 0 and
   treats every impact as a possible fall until the phone uploads the model
@@ -56,6 +66,44 @@ FedTinyDevice fed(model, (uint8_t *)eventWindow, sizeof(eventWindow));
 
 fall_detector_t detector;  // impact trigger and its 2 s history
 
+// Set on events the wearer made with the button, so the app does not learn from them.
+const uint8_t FALL_FLAG_BUTTON = 0x02;
+
+// What must outlive a press of the reset button. `.noinit` memory is left alone
+// when the board restarts and is lost only when power is.
+struct Retained {
+  uint32_t magic;
+  uint8_t key[FEDTINY_KEY_BYTES];  // the owner's pairing key
+  uint8_t claimed;                 // a phone owns this sensor
+  uint8_t armed;                   // the button was pressed moments ago: another press re-pairs
+  uint16_t check;
+};
+__attribute__((section(".noinit"))) Retained retained;
+const uint32_t RETAINED_MAGIC = 0xFED71E5AUL;
+const uint32_t SECOND_PRESS_MS = 3000;
+
+// Optional external push button between this pin and GND.
+const int BUTTON_PIN = 2;
+const uint32_t BUTTON_HOLD_MS = 2000;
+
+bool pressWindowOpen = false;  // waiting to see whether a second press follows
+bool buttonEventDue = false;   // report a fall event as soon as there is a window to send
+
+uint16_t retainedCheck() {
+  uint16_t sum = 0x5A5A;
+  for (uint8_t b : retained.key) sum = (uint16_t)(sum * 31 + b);
+  return (uint16_t)(sum * 31 + retained.claimed * 2 + retained.armed);
+}
+
+void saveRetained(const uint8_t *key, bool armed) {
+  retained.magic = RETAINED_MAGIC;
+  retained.claimed = key != nullptr;
+  if (key) memcpy(retained.key, key, sizeof(retained.key));
+  else memset(retained.key, 0, sizeof(retained.key));
+  retained.armed = armed;
+  retained.check = retainedCheck();
+}
+
 uint16_t sequence = 0;
 uint32_t nextSampleAt = 0;
 float ax = 0, ay = 0, az = 1, gx = 0, gy = 0, gz = 0;
@@ -78,11 +126,23 @@ void onModelUpdated(const fedtiny_model_t &updated) {
 }
 
 void onPairingChanged(bool paired) {
+  saveRetained(fed.ownerKey(), false);
+  pressWindowOpen = buttonEventDue = false;
   Serial.println(paired ? "Paired with a phone" : "Forgotten: back in pairing mode");
 }
 
 void setup() {
+  // Why the board started. A press of the reset button is a pin reset; some
+  // bootloaders clear the register, in which case surviving memory is the clue.
+  const uint32_t reason = NRF_POWER->RESETREAS;
+  NRF_POWER->RESETREAS = reason;
+  const bool byItself = reason != 0 && !(reason & POWER_RESETREAS_RESETPIN_Msk);  // crash, watchdog
+  const bool remembered = retained.magic == RETAINED_MAGIC && retained.check == retainedCheck() && retained.claimed;
+  const bool pressed = remembered && !byItself;
+  const bool repair = pressed && retained.armed;  // the second press
+
   pinMode(LED_BUILTIN, OUTPUT);
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
   Serial.begin(115200);
   fall_detector_init(&detector);
   FEDTINY_MODEL_INIT(&model, fall, FALL_NUM_PARAMS);
@@ -97,14 +157,60 @@ void setup() {
 
   fed.onModelUpdated(onModelUpdated);
   fed.onPairingChanged(onPairingChanged);
-  fed.enablePairing();  // this sensor serves one phone
+  if (remembered && !repair) {
+    fed.enablePairing(retained.key);  // still this phone's sensor
+    saveRetained(retained.key, pressed);
+    pressWindowOpen = pressed;
+  } else {
+    fed.enablePairing();  // this sensor serves one phone, and has none yet
+    saveRetained(nullptr, false);
+  }
   // Advertises as "FedTiny-A1B2", unique per board.
   if (!fed.begin("FedTiny", appInfo, sizeof(appInfo))) fail(500);  // slow blink: Bluetooth failed to start
 
   nextSampleAt = micros();
   Serial.print("Advertising as ");
   Serial.println(fed.name());
-  Serial.println("Pairing mode: waiting for a phone");
+  Serial.println(repair ? "Button pressed twice: back in pairing mode"
+                 : pressed ? "Button pressed: reporting a fall event unless it is pressed again"
+                 : fed.pairingMode() ? "Pairing mode: waiting for a phone" : "Paired: waiting for its phone");
+}
+
+// One press reports a fall event, once the chance of a second press has passed.
+void handleResetButton() {
+  if (!pressWindowOpen || millis() < SECOND_PRESS_MS) return;
+  pressWindowOpen = false;
+  saveRetained(fed.ownerKey(), false);
+  buttonEventDue = true;
+}
+
+// The optional button on BUTTON_PIN: short press = fall event, hold = re-pair.
+void handleWiredButton() {
+  static bool down = false, held = false;
+  static uint32_t downAt = 0;
+  const bool now = digitalRead(BUTTON_PIN) == LOW;
+  const uint32_t t = millis();
+  if (now && !down) {
+    down = true;
+    held = false;
+    downAt = t;
+  } else if (now && !held && t - downAt >= BUTTON_HOLD_MS) {
+    held = true;
+    fed.forgetOwner();  // onPairingChanged() records it
+  } else if (!now && down) {
+    down = false;
+    // Shorter than 30 ms is contact bounce.
+    if (!held && t - downAt >= 30 && !fed.pairingMode()) buttonEventDue = true;
+  }
+}
+
+// The wearer asked for it, so it always asks, whatever the model thinks.
+void sendButtonEvent() {
+  static int16_t snapshot[FALL_WINDOW * FALL_CHANNELS];
+  if (!buttonEventDue || fed.eventBusy() || !fall_detector_snapshot(&detector, snapshot)) return;
+  buttonEventDue = false;
+  fed.sendEvent(snapshot, 255, FEDTINY_FLAG_ASK | FALL_FLAG_BUTTON);
+  Serial.println("Button: fall event reported");
 }
 
 void sampleAndDetect() {
@@ -123,7 +229,9 @@ void sampleAndDetect() {
 
   // The detector must see every sample to keep its history intact.
   static int16_t captured[FALL_WINDOW * FALL_CHANNELS];
-  if (!fall_detector_push(&detector, sample, ACCEL_LSB_PER_G, captured)) return;
+  const bool impact = fall_detector_push(&detector, sample, ACCEL_LSB_PER_G, captured);
+  sendButtonEvent();
+  if (!impact) return;
   // Still sending the previous event (about a second): skip this one. An event
   // that is only waiting for a phone is replaced, so the newest impact wins.
   if (fed.eventBusy()) return;
@@ -142,8 +250,12 @@ void sampleAndDetect() {
 
 void loop() {
   fed.poll();
+  handleResetButton();
+  handleWiredButton();
   // Blinking = pairing mode, steady = connected to its phone, off = out of reach.
-  const bool led = fed.pairingMode() ? (millis() % 1000UL) < 120UL : fed.ready();
+  // Flickering = the button was just pressed; press again now to re-pair.
+  const bool led = pressWindowOpen ? (millis() % 200UL) < 100UL
+                   : fed.pairingMode() ? (millis() % 1000UL) < 120UL : fed.ready();
   digitalWrite(LED_BUILTIN, led ? HIGH : LOW);
 
   // Keep the latest reading; the sensor runs faster than we sample.

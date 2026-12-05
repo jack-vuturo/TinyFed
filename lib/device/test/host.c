@@ -33,6 +33,10 @@ int main(int argc, char **argv) {
     ok &= fedtiny_pairing_control(&p, mine, sizeof(mine)) && p.unlocked;
     ok &= fedtiny_pairing_control(&p, forget, 1) && fedtiny_pairing_state(&p) == (paired | FEDTINY_STATE_PAIRING);
     ok &= fedtiny_pairing_control(&p, other, sizeof(other)) && p.unlocked; /* free for a new phone */
+    fedtiny_pairing_restore(&p, mine + 1);                      /* an owner remembered across a restart */
+    ok &= fedtiny_pairing_state(&p) == paired;
+    ok &= !fedtiny_pairing_control(&p, other, sizeof(other)) && !p.unlocked;
+    ok &= fedtiny_pairing_control(&p, mine, sizeof(mine)) && p.unlocked;
     puts(ok ? "ok" : "FAILED");
     return ok ? 0 : 1;
   }

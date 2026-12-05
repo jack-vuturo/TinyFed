@@ -172,8 +172,8 @@ export default function HomeScreen() {
               <PairIcon />
               <View style={{ flex: 1 }}><Body>
                 {taken > 0
-                  ? `Found ${taken === 1 ? 'a sensor that is' : `${taken} sensors that are`} already paired with a phone. To pair it with this one, press the small button on the sensor once.`
-                  : 'Light not blinking? Press the small button on the sensor once.'}
+                  ? `Found ${taken === 1 ? 'a sensor that is' : `${taken} sensors that are`} already paired with a phone. To pair it with this one, press the button on the sensor twice, about a second apart.`
+                  : 'Light not blinking? Press the button on the sensor twice, about a second apart.'}
               </Body></View>
             </View>
           )}

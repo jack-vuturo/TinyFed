@@ -84,11 +84,24 @@ The board advertises as `FedTiny-XXXX`.
 **Pairing.** A sensor belongs to one phone. With no owner it is in pairing mode:
 the LED blinks once a second and the app lists it under "Find my sensor". The
 first phone to connect becomes the owner; after that the LED is steady while
-that phone is connected and off otherwise, and any other phone is refused. To
-pair with a different phone, press the board's reset button or choose "Forget
-this sensor" in the app's settings. The owner is kept in RAM, like the model,
-and the link is not encrypted: pairing stops mix-ups between wearers, not a
-determined attacker.
+that phone is connected and off otherwise, and any other phone is refused. The
+link is not encrypted: pairing stops mix-ups between wearers, not a determined
+attacker.
+
+**The button.** Once the sensor is paired, one press of the board's button
+reports a fall event, so the phone asks "Did you fall?". The light flickers for
+3 seconds after a press; a second press in that time forgets the phone and
+returns to pairing mode, as "Forget this sensor" in the app's settings does.
+Leave about a second between the two presses: a quick double-tap starts the
+board's bootloader instead (press once more to leave it). Button events are
+shown in the app but never trained on.
+
+The board's only button is its reset button, so the sketch cannot tell how long
+it is held; it only sees that the board restarted. That is why re-pairing is a
+second press. The owner is kept in memory that survives a restart but not a loss
+of power, so unplugging the board also unpairs it. For a real press-and-hold,
+wire a push button between pin **D2** and **GND**: a short press reports a fall
+event and holding it for 2 seconds re-pairs.
 
 - The model is held in RAM. After a power cycle the board has no model and asks
   about every impact until the phone reconnects and uploads it again (automatic).

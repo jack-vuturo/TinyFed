@@ -32,7 +32,7 @@ export type FallEvent = {
   asked: boolean;
   modelVersion: number;
   fell: boolean | null;
-  /** Made by the practice sensor. Shown like any other, but never learned from or sent. */
+  /** Made by the practice sensor or the sensor's button. Shown like any other, but never learned from or sent. */
   practice?: boolean;
 };
 

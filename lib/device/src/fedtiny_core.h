@@ -181,6 +181,14 @@ typedef struct {
 
 static inline void fedtiny_pairing_init(fedtiny_pairing_t *p) { memset(p, 0, sizeof(*p)); }
 
+/* Start already owned by `key`, for a device that remembers its owner across a
+   restart. The owner still has to present the key on connect. */
+static inline void fedtiny_pairing_restore(fedtiny_pairing_t *p, const uint8_t key[FEDTINY_KEY_BYTES]) {
+  memcpy(p->key, key, FEDTINY_KEY_BYTES);
+  p->claimed = true;
+  p->unlocked = false;
+}
+
 /* Call when a phone disconnects: the next one has to prove itself again. */
 static inline void fedtiny_pairing_disconnected(fedtiny_pairing_t *p) { p->unlocked = false; }
 

@@ -61,10 +61,26 @@ class FedTinyDevice {
      send its key becomes the owner. After that only that phone is served: any
      other connection gets no data and is dropped after 5 seconds. A reset, or
      the owner's "forget" command, puts it back in pairing mode. The owner, like
-     the model, lives in RAM. */
-  void enablePairing() {
+     the model, lives in RAM; a sketch that keeps ownerKey() somewhere that
+     survives a restart can pass it back here to stay with the same phone. */
+  void enablePairing(const uint8_t *ownerKey = nullptr) {
     pairingEnabled_ = true;
     fedtiny_pairing_init(&pairing_);
+    if (ownerKey) fedtiny_pairing_restore(&pairing_, ownerKey);
+  }
+
+  /* The owner's 8-byte key, or nullptr while no phone owns this device. */
+  const uint8_t *ownerKey() const { return pairingEnabled_ && pairing_.claimed ? pairing_.key : nullptr; }
+
+  /* Forget the owner from the device's side (a button, say): drops the phone if
+     one is connected and goes back to pairing mode. */
+  void forgetOwner() {
+    if (!pairingEnabled_ || !pairing_.claimed) return;
+    fedtiny_pairing_init(&pairing_);
+    writeInfo();
+    if (BLE.connected()) dropLink_ = true;  // advertising restarts in poll()
+    else advertise();
+    if (onPairing_) onPairing_(false);
   }
 
   /* True while pairing is enabled and no phone owns this device. */
