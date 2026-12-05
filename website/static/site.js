@@ -1,9 +1,12 @@
-// TinyFed website: copy buttons, tabs, the sidebar on small screens,
-// the "on this page" highlight, and search. No dependencies.
+// TinyFed website: copy buttons, tabs, the landing page's round diagram,
+// the sidebar on small screens, the "on this page" highlight, and search.
+// No dependencies.
 (() => {
   const base = document.documentElement.dataset.base || '';
   const $ = (selector, root = document) => root.querySelector(selector);
   const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  document.documentElement.classList.add('js');
 
   // ---- Copy code ----
   document.addEventListener('click', async (event) => {
@@ -26,6 +29,13 @@
   // ---- Tabs ----
   for (const tabs of $$('[data-tabs]')) {
     const buttons = $$('[role="tab"]', tabs);
+    const pill = $('.tab-pill', tabs);
+    const current = () => buttons.find((button) => button.getAttribute('aria-selected') === 'true');
+    const movePill = () => {
+      if (!pill) return;
+      pill.style.setProperty('--x', current().offsetLeft + 'px');
+      pill.style.setProperty('--w', current().offsetWidth + 'px');
+    };
     const select = (chosen) => {
       for (const button of buttons) {
         const on = button === chosen;
@@ -33,7 +43,15 @@
         button.tabIndex = on ? 0 : -1;
         document.getElementById(button.getAttribute('aria-controls')).hidden = !on;
       }
+      tabs.classList.add('switched');
+      movePill();
     };
+    if (pill) {
+      movePill();
+      pill.parentElement.classList.add('has-pill');
+      addEventListener('resize', movePill);
+      document.fonts?.ready.then(movePill);
+    }
     buttons.forEach((button, i) => {
       button.addEventListener('click', () => select(button));
       button.addEventListener('keydown', (event) => {
@@ -44,6 +62,80 @@
         next.focus();
       });
     });
+  }
+
+  // ---- The round: the hero diagram and the four steps share one clock ----
+  const flow = $('[data-round]');
+  const steps = $('[data-round-steps]');
+  if (flow && steps) {
+    const PHASE_MS = 2400; // keep in step with --phase in site.css
+    const items = $$('li', steps);
+    const visible = new Map();
+    let phase = -1;
+    let timer = 0;
+    const show = (next) => {
+      phase = (next + items.length) % items.length;
+      items.forEach((item, i) => {
+        item.classList.toggle('done', i < phase);
+        item.classList.toggle('active', false);
+      });
+      // Reading a size between the two writes restarts the CSS animations.
+      flow.dataset.phase = '';
+      void flow.offsetWidth;
+      flow.dataset.phase = phase;
+      items[phase].classList.add('active');
+    };
+    const stop = () => {
+      clearInterval(timer);
+      timer = 0;
+    };
+    const run = () => {
+      timer = setInterval(() => show(phase + 1), PHASE_MS);
+    };
+    const start = () => {
+      const onScreen = [...visible.values()].some(Boolean);
+      if (still || timer || document.hidden || !onScreen) return;
+      show(phase + 1);
+      run();
+    };
+    steps.classList.add('running');
+    for (const button of $$('button', steps)) {
+      button.addEventListener('click', () => {
+        stop();
+        show(Number(button.dataset.phase));
+        if (!still) run();
+      });
+    }
+    if (still) show(0);
+    else {
+      const watch = new IntersectionObserver((entries) => {
+        for (const entry of entries) visible.set(entry.target, entry.isIntersecting);
+        if ([...visible.values()].some(Boolean)) start();
+        else stop();
+      });
+      // Let the hero's load sequence finish before the first packet leaves.
+      setTimeout(() => {
+        watch.observe(flow);
+        watch.observe(steps);
+      }, 1100);
+      document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
+    }
+  }
+
+  // ---- Groups that settle in on scroll ----
+  const groups = $$('[data-reveal]');
+  if (groups.length) {
+    const reveal = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add('in');
+        reveal.unobserve(entry.target);
+      }
+    }, { rootMargin: '0px 0px -12% 0px' });
+    for (const group of groups) {
+      [...group.children].forEach((child, i) => child.style.setProperty('--i', i));
+      reveal.observe(group);
+    }
   }
 
   // ---- Sidebar ----
