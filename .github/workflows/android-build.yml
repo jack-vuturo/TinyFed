@@ -1,4 +1,4 @@
-# Builds an installable Android APK of the phone app.
+# Builds an installable Android APK of the fall-detection example app.
 #
 # - Every push to main that touches the app: the APK is attached to the workflow
 #   run (Actions tab -> the run -> Artifacts).
@@ -14,7 +14,8 @@ on:
     branches: [main]
     tags: ['v*']
     paths:
-      - 'mobile/**'
+      - 'examples/fall-detection/mobile/**'
+      - 'lib/phone/**'
       - '.github/workflows/android-build.yml'
   workflow_dispatch:
 
@@ -31,7 +32,7 @@ jobs:
     timeout-minutes: 60
     defaults:
       run:
-        working-directory: mobile
+        working-directory: examples/fall-detection/mobile
     steps:
       - uses: actions/checkout@v4
 
@@ -39,7 +40,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: mobile/package-lock.json
+          cache-dependency-path: examples/fall-detection/mobile/package-lock.json
 
       - uses: actions/setup-java@v4
         with:
@@ -58,7 +59,7 @@ jobs:
 
       # arm64 only: every current Android phone, and half the build time.
       - name: Build the release APK
-        working-directory: mobile/android
+        working-directory: examples/fall-detection/mobile/android
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
 
       - name: Name the APK

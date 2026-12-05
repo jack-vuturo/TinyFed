@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  // ble-plx.ts and tfjs/ need the host app's React Native and TensorFlow.js,
+  // so they are type-checked as part of the app that uses them.
+  "include": ["src", "scripts"],
+  "exclude": ["src/ble-plx.ts", "src/tfjs"]
+}

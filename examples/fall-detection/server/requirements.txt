@@ -1,0 +1,4 @@
+# The FedTiny server library from this repository, plus a production server.
+-e ../../../lib/server
+gunicorn>=23
+pytest>=8
