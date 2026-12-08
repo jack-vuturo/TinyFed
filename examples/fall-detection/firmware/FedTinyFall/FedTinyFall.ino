@@ -269,7 +269,7 @@ void sampleAndDetect() {
   const bool impact = fall_detector_push(&detector, sample, ACCEL_LSB_PER_G, captured);
   sendButtonEvent();
   if (!impact) return;
-  // Still sending the previous event (about a second): skip this one. An event
+  // Still sending the previous event (a second or two): skip this one. An event
   // that is only waiting for a phone is replaced, so the newest impact wins.
   if (fed.eventBusy()) return;
 

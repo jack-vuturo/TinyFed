@@ -73,7 +73,7 @@ if (!fed.eventBusy()) {
 - **score** is 0 to 255 and arrives on the phone scaled to 0..1.
 - **flags** bit 0 (`FEDTINY_FLAG_ASK`) asks for a label now. Bits 1 to 7 are yours.
 - The event is kept until a phone has received it. A newer event replaces one that is waiting, but not one that is partway through being sent, which is what `eventBusy()` reports.
-- `poll()` sends three packets per call by default. `setPacketsPerPoll(n)` changes that.
+- `poll()` sends one packet at a time, at least 20 ms apart, by default. `setPacketsPerPoll(n)` and `setPacketGapMs(ms)` change that. Packets written back to back were lost on the way to an iPhone.
 
 ## Reacting to a new model
 
@@ -119,7 +119,8 @@ fed.begin("MyDevice", info, sizeof(info));
 | `bool eventBusy()` | An event is partway through being sent |
 | `bool sendEvent(score, flags)` | Queues the event in the buffer. Returns `false` while busy. |
 | `bool sendEvent(payload, score, flags)` | Copies `payload` into the buffer, then queues it |
-| `void setPacketsPerPoll(n)` | Event packets sent per `poll()`. Default 3. |
+| `void setPacketsPerPoll(n)` | Event packets sent at a time. Default 1. |
+| `void setPacketGapMs(ms)` | Shortest gap between event packets. Default 20 ms. |
 | `bool streamWanted()` / `void stream(data, len)` | The live stream |
 | `void onModelUpdated(callback)` | Called after a verified model replaces the old one |
 | `void enablePairing(ownerKey = nullptr)` | Call before `begin()`. See [Pairing](/docs/pairing). |

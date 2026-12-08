@@ -120,14 +120,18 @@ class FedTinyDevice {
     return advertise();
   }
 
-  /* Call every pass of loop(): services Bluetooth and sends a few packets of a
-     pending event, so a whole event goes out over about a second without
-     holding up the sketch. */
+  /* Call every pass of loop(): services Bluetooth and sends the next packet of a
+     pending event, so a whole event goes out over a second or two without
+     holding up the sketch. Packets are spaced out: written back to back, some
+     never reached an iPhone, however often the event was sent again. */
   void poll() {
     BLE.poll();
     if (pairingEnabled_) managePairing();
     if (nextPacket_ < 0 || !BLE.connected() || !served() || !eventChar_.subscribed()) return;
     const int total = fedtiny_event_packets(eventBytes_);
+    const uint32_t now = millis();
+    if (nextPacket_ > 0 && now - lastPacketMs_ < packetGapMs_) return;
+    lastPacketMs_ = now;
     for (int i = 0; i < packetsPerPoll_ && nextPacket_ < total; i++) {
       uint8_t packet[FEDTINY_PACKET_MAX];
       const uint32_t age = (millis() - eventAtMs_) / 1000UL;
@@ -175,7 +179,10 @@ class FedTinyDevice {
     return sendEvent(score, flags);
   }
 
+  /* Event pacing: `n` packets at a time, at least `ms` apart. The defaults, one
+     packet every 20 ms, deliver reliably to phones. */
   void setPacketsPerPoll(uint8_t n) { packetsPerPoll_ = n ? n : 1; }
+  void setPacketGapMs(uint16_t ms) { packetGapMs_ = ms; }
 
   /* ---- Live stream (optional, application-defined) ---- */
 
@@ -292,7 +299,9 @@ class FedTinyDevice {
   uint32_t eventAtMs_ = 0;
   bool haveEvent_ = false;
   int nextPacket_ = -1;  // -1 = nothing to send
-  uint8_t packetsPerPoll_ = 3;
+  uint8_t packetsPerPoll_ = 1;
+  uint16_t packetGapMs_ = 20;
+  uint32_t lastPacketMs_ = 0;
 };
 
 #endif /* FEDTINY_H */
