@@ -1,10 +1,11 @@
 server v1, 1210 params, averaging every 8 phones
+sensor noise 0.5 g / 30 deg/s, 10% of answers wrong
 before any answers: catches 100% of falls, alerts on 100% of harmless impacts
-round 1 (96 prompts for 96 impacts) -> v2: catches 100% of falls, alerts on 0% of harmless impacts
-round 2 (34 prompts for 96 impacts) -> v3: catches 100% of falls, alerts on 0% of harmless impacts
-round 3 (39 prompts for 96 impacts) -> v4: catches 100% of falls, alerts on 0% of harmless impacts
-round 4 (30 prompts for 96 impacts) -> v5: catches 100% of falls, alerts on 0% of harmless impacts
-round 5 (40 prompts for 96 impacts) -> v6: catches 100% of falls, alerts on 0% of harmless impacts
-round 6 (36 prompts for 96 impacts) -> v7: catches 100% of falls, alerts on 0% of harmless impacts
-round 7 (31 prompts for 96 impacts) -> v8: catches 100% of falls, alerts on 0% of harmless impacts
-round 8 (25 prompts for 96 impacts) -> v9: catches 100% of falls, alerts on 0% of harmless impacts
+round 1 (96 prompts for 96 impacts) -> v2: catches 1% of falls, alerts on 0% of harmless impacts
+round 2 (0 prompts for 96 impacts) -> v3: catches 87% of falls, alerts on 0% of harmless impacts
+round 3 (27 prompts for 96 impacts) -> v4: catches 100% of falls, alerts on 0% of harmless impacts
+round 4 (36 prompts for 96 impacts) -> v5: catches 99% of falls, alerts on 0% of harmless impacts
+round 5 (30 prompts for 96 impacts) -> v6: catches 100% of falls, alerts on 0% of harmless impacts
+round 6 (31 prompts for 96 impacts) -> v7: catches 100% of falls, alerts on 0% of harmless impacts
+round 7 (26 prompts for 96 impacts) -> v8: catches 99% of falls, alerts on 0% of harmless impacts
+round 8 (31 prompts for 96 impacts) -> v9: catches 98% of falls, alerts on 0% of harmless impacts
