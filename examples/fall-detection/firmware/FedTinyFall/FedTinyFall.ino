@@ -31,8 +31,8 @@
   press rather than a hold. The owner is kept in memory that survives a restart
   (but not a loss of power), so a press does not unpair. For a true hold, use
   the push button on the Tiny Machine Learning Kit's shield, or wire a push
-  button between pin D2 and GND: a short press reports a fall event and holding
-  it for 2 seconds re-pairs.
+  button between a free pin and GND and set BUTTON_PIN to it: a short press
+  reports a fall event and holding it for 2 seconds re-pairs.
 
   The model lives in RAM. After a power cycle the board reports version 0 and
   treats every impact as a possible fall until the phone uploads the model
@@ -83,8 +83,11 @@ __attribute__((section(".noinit"))) Retained retained;
 const uint32_t RETAINED_MAGIC = 0xFED71E5AUL;
 const uint32_t SECOND_PRESS_MS = 3000;
 
-// Optional external push button between this pin and GND.
-const int BUTTON_PIN = 2;
+// Optional external push button between this pin and GND: set the pin number
+// (for example 2) to use one. Off by default: with the Tiny Machine Learning
+// Kit's shield fitted, D2 read low and flapped by itself on a real board, which
+// looked like presses and holds.
+const int BUTTON_PIN = -1;
 const uint32_t BUTTON_HOLD_MS = 2000;
 
 // The push button on the Tiny Machine Learning Kit's shield is on pin 13, the
@@ -176,7 +179,7 @@ void setup() {
   const bool repair = pressed && retained.armed;  // the second press
 
   pinMode(LED_BUILTIN, OUTPUT);
-  pinMode(BUTTON_PIN, INPUT_PULLUP);
+  if (BUTTON_PIN >= 0) pinMode(BUTTON_PIN, INPUT_PULLUP);
   Serial.begin(115200);
   fall_detector_init(&detector);
   FEDTINY_MODEL_INIT(&model, fall, FALL_NUM_PARAMS);
@@ -222,7 +225,7 @@ void handleResetButton() {
 void handleWiredButton() {
   static bool down = false, held = false;
   static uint32_t downAt = 0;
-  const bool now = digitalRead(BUTTON_PIN) == LOW || shieldButtonDown();
+  const bool now = (BUTTON_PIN >= 0 && digitalRead(BUTTON_PIN) == LOW) || shieldButtonDown();
   const uint32_t t = millis();
   if (now && !down) {
     down = true;
