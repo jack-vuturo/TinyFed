@@ -115,8 +115,9 @@ The board's only button is its reset button, so the sketch cannot tell how long
 it is held; it only sees that the board restarted. That is why re-pairing is a
 second press. The owner is kept in memory that survives a restart but not a loss
 of power, so unplugging the board also unpairs it. For a real press-and-hold,
-wire a push button between pin **D2** and **GND**: a short press reports a fall
-event and holding it for 2 seconds re-pairs.
+use the push button on the **Tiny Machine Learning Kit's shield** (pin 13, shared
+with the LED), or wire a push button between pin **D2** and **GND**: a short
+press reports a fall event and holding it for 2 seconds re-pairs.
 
 - The model is held in RAM. After a power cycle the board has no model and asks
   about every impact until the phone reconnects and uploads it again (automatic).

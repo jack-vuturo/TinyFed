@@ -29,9 +29,10 @@
   The board's own button is its reset button: the sketch cannot see how long it
   is held, only that the board restarted, which is why re-pairing is a second
   press rather than a hold. The owner is kept in memory that survives a restart
-  (but not a loss of power), so a press does not unpair. For a true hold, wire a
-  push button between pin D2 and GND: a short press reports a fall event and
-  holding it for 2 seconds re-pairs.
+  (but not a loss of power), so a press does not unpair. For a true hold, use
+  the push button on the Tiny Machine Learning Kit's shield, or wire a push
+  button between pin D2 and GND: a short press reports a fall event and holding
+  it for 2 seconds re-pairs.
 
   The model lives in RAM. After a power cycle the board reports version 0 and
   treats every impact as a possible fall until the phone uploads the model
@@ -85,6 +86,39 @@ const uint32_t SECOND_PRESS_MS = 3000;
 // Optional external push button between this pin and GND.
 const int BUTTON_PIN = 2;
 const uint32_t BUTTON_HOLD_MS = 2000;
+
+// The push button on the Tiny Machine Learning Kit's shield is on pin 13, the
+// same pin as the built-in LED. Pressing it pulls the pin low, so it can only be
+// read while the pin is driven high with its input buffer connected. That is how
+// the shield's own library reads it; here the pin is raised for a moment when
+// the LED is off. With no shield fitted the pin reads high: never pressed.
+const int SHIELD_BUTTON_PIN = LED_BUILTIN;
+const uint32_t SHIELD_BUTTON_POLL_MS = 10;  // rarely enough that the LED does not glow
+
+bool shieldButtonDown() {
+  static bool down = false;
+  static uint32_t polledAt = 0;
+  const uint32_t t = millis();
+  if (t - polledAt < SHIELD_BUTTON_POLL_MS) return down;
+  polledAt = t;
+
+  const uint32_t name = (uint32_t)digitalPinToPinName(SHIELD_BUTTON_PIN);
+  NRF_GPIO_Type *port = (name >> 5) ? NRF_P1 : NRF_P0;
+  const uint32_t bit = 1UL << (name & 31);
+  port->PIN_CNF[name & 31] = (GPIO_PIN_CNF_DIR_Output << GPIO_PIN_CNF_DIR_Pos)
+                             | (GPIO_PIN_CNF_INPUT_Connect << GPIO_PIN_CNF_INPUT_Pos)
+                             | (GPIO_PIN_CNF_PULL_Pullup << GPIO_PIN_CNF_PULL_Pos)
+                             | (GPIO_PIN_CNF_DRIVE_S0S1 << GPIO_PIN_CNF_DRIVE_Pos)
+                             | (GPIO_PIN_CNF_SENSE_Disabled << GPIO_PIN_CNF_SENSE_Pos);
+  const bool wasHigh = (port->OUT & bit) != 0;
+  if (!wasHigh) {
+    port->OUTSET = bit;
+    delayMicroseconds(20);
+  }
+  down = (port->IN & bit) == 0;
+  if (!wasHigh) port->OUTCLR = bit;
+  return down;
+}
 
 bool pressWindowOpen = false;  // waiting to see whether a second press follows
 bool buttonEventDue = false;   // report a fall event as soon as there is a window to send
@@ -184,11 +218,11 @@ void handleResetButton() {
   buttonEventDue = true;
 }
 
-// The optional button on BUTTON_PIN: short press = fall event, hold = re-pair.
+// The shield's button or the optional one on BUTTON_PIN: short press = fall event, hold = re-pair.
 void handleWiredButton() {
   static bool down = false, held = false;
   static uint32_t downAt = 0;
-  const bool now = digitalRead(BUTTON_PIN) == LOW;
+  const bool now = digitalRead(BUTTON_PIN) == LOW || shieldButtonDown();
   const uint32_t t = millis();
   if (now && !down) {
     down = true;
